@@ -28,13 +28,15 @@ export function speakable(text:string){
 export async function nativeExecute(m:ExtraModel,prompt:string,assets:string[],opts:Record<string,unknown>,ctx:RuntimeContext,store:Store){
  const tmp=mkdtempSync(path.join(store.dir,'worker-'));
  try{
-  const speech=m.runtime==='macOS Speech';let voice=String(opts.voice||'Samantha');const wav=path.join(tmp,'speech.wav');
+  const speech=m.runtime==='macOS Speech';let voice=String(opts.voice||'');const wav=path.join(tmp,'speech.wav');
   let file,args;
   if(speech){
-   const {stdout}=await command('/usr/bin/say',['-v','?']);const names=stdout.split('\n').map(l=>l.split(/\s+[a-z]{2,3}_[A-Z]{2}\s/)[0].trim());
-   if(!names.includes(voice))voice=names.find(n=>n.startsWith(voice+' ('))||voice;
-   if(!names.includes(voice))throw new Fault('VOICE_UNAVAILABLE','Choose an installed macOS voice.');
-   const input=path.join(tmp,'input.txt');writeFileSync(input,speakable(prompt),{mode:0o600});file='/usr/bin/say';args=['-v',voice,'-f',input,'--file-format=WAVE','--data-format=LEI16@22050','-o',wav];ctx.phase('Synthesizing speech');
+   if(voice){
+    const {stdout}=await command('/usr/bin/say',['-v','?']);const names=stdout.split('\n').map(l=>l.split(/\s+[a-z]{2,3}_[A-Z]{2}\s/)[0].trim());
+    if(!names.includes(voice))voice=names.find(n=>n.startsWith(voice+' ('))||voice;
+    if(!names.includes(voice))throw new Fault('VOICE_UNAVAILABLE','Choose an installed macOS voice.');
+   }
+   const input=path.join(tmp,'input.txt');writeFileSync(input,speakable(prompt),{mode:0o600});file='/usr/bin/say';args=[...(voice?['-v',voice]:[]),'-f',input,'--file-format=WAVE','--data-format=LEI16@22050','-o',wav];ctx.phase('Synthesizing speech');
   }else{
    if(!assets[0])throw new Fault('INPUT_REQUIRED','Select a local audio file.');
    file=workerPython('faster-whisper');args=['-I',path.join(resourceDir(),process.env.WB_RESOURCES?'native-stt.py':'packages/adapters/native-stt.py'),m.path,assets[0],String(opts.language||'')];ctx.phase('Transcribing');
@@ -46,7 +48,7 @@ export async function nativeExecute(m:ExtraModel,prompt:string,assets:string[],o
   finally{ctx.signal.removeEventListener('abort',abort);abort();await child.done}
   if(!speech)return {...JSON.parse(out),evidence:'waveform',model:m.id};
   const buf=readFileSync(wav);if(buf.toString('ascii',0,4)!=='RIFF'||buf.length<48)throw Error('Invalid speech output.');
-  const manifest={operation:'audio.synthesize',voice,model:m.id,fingerprint:m.fingerprint,prompt,sampleRate:22050,channels:1,final:true};
+  const manifest={operation:'audio.synthesize',voice:voice||'System default',model:m.id,fingerprint:m.fingerprint,prompt,sampleRate:22050,channels:1,final:true};
   const a=store.put('Speech.wav','audio/wav',buf,manifest);return {assetId:a.id,...manifest};
  }finally{rmSync(tmp,{recursive:true,force:true})}
 }

@@ -16,7 +16,8 @@ import {readReceipt,reconcileReceipt} from '../../packages/tools';
 import {CheckGrant} from '../../packages/tools/checks';
 import {fit} from '../../packages/core/calibration';
 import {registerDraw} from '../../packages/adapters/draw-things';
-import {acquire,publishers,verifyPublisher} from '../../packages/adapters/acquire';
+import {catalogRoutes} from './catalog';
+import {publishers,verifyPublisher} from '../../packages/adapters/acquire';
 const param=(r:any,k='id')=>String(r.params[k]);
 export function routes(app:FastifyInstance,store:Store){
  const jobs=new Jobs(store),{inv,scheduler,knowledge}=jobs;const base='/api/v1';
@@ -78,21 +79,8 @@ export function routes(app:FastifyInstance,store:Store){
   ...['image.generate','image.edit'].map(operation=>{const m=inv.models.find(m=>m.runtime==='Draw Things'&&m.operations.includes(operation));return {id:'drawthings:flux3-klein-distilled:'+operation,name:'FLUX 3 Image Klein · Draw Things',operation,status:m?.available?(store.setting<string[]>('verified-recipes',[]).includes(m.fingerprint)?'verified':'registered'):'not installed',reason:m?.reason||'Native Q8P distilled pipeline with 16-step sampling.',source:'Draw Things / Black Forest Labs'}}),
   ...inv.models.filter(m=>['macOS Speech','faster-whisper','ComfyUI','whisper.cpp'].includes(m.runtime)).map(m=>({id:m.id,name:m.name,operation:m.operations[0],status:m.available?'ready':'blocked',reason:m.reason||'Installed locally',source:m.path})),
   ...catalog().map(r=>({id:r.id,name:r.name,operation:operationFor(r),status:inv.models.some(m=>m.recipe===r.id&&m.available)?(store.setting<string[]>('verified-recipes',[]).includes(inv.models.find(m=>m.recipe===r.id)!.fingerprint)?'verified':'registered'):'not installed',reason:'Requires the locked runtime and complete local components.',source:r.source.repo,details:r}))]});
- app.get(base+'/catalog',()=>Object.values(publishers()).map(({files,...item})=>({...item,components:files.length})));
- const installs=new Map<string,{repo:string,state:string,path?:string,error?:string,file?:string,bytes:number,ctrl:AbortController}>();
- app.post(base+'/catalog/download',r=>{
-  const q=z.object({repo:z.string(),directory:z.string(),idempotencyKey:z.string().uuid()}).strict().parse(r.body);
-  const p=publishers()[q.repo];if(!p)throw Error('Unknown pinned publisher recipe.');
-  const old=installs.get(q.idempotencyKey);if(old){if(old.repo!==q.repo||old.path!==q.directory)throw new Fault('IDEMPOTENCY_CONFLICT','Download key belongs to another request.',409);return {id:q.idempotencyKey,state:old.state}}
-  const ctrl=new AbortController();const item={repo:q.repo,state:'downloading',path:q.directory,bytes:0,ctrl,file:'',error:''};
-  installs.set(q.idempotencyKey,item);
-  void acquire(p,q.directory,(file,bytes)=>{item.file=file;item.bytes=bytes},ctrl.signal).then(dest=>{item.state='complete';item.file=dest}).catch(e=>{item.state=ctrl.signal.aborted?'cancelled':'failed';item.error=e.message});
-  return {id:q.idempotencyKey,state:item.state};
- });
- app.get(base+'/catalog/download/:id',r=>{const item=installs.get(param(r));if(!item)throw Error('Unknown install. Submit the same destination to resume partial files.');const {ctrl,...info}=item;return info});
- app.post(base+'/catalog/download/:id/cancel',r=>{installs.get(param(r))?.ctrl.abort();return {requested:true}});
- app.post(base+'/recipes/install',async r=>{
-  const {id,path:dir}=z.object({id:z.string(),path:z.string()}).strict().parse(r.body);const recipe=catalog().find(v=>v.id===id);if(!recipe||recipe.validation_status==='unavailable')throw Error('Unsupported recipe.');
+ async function registerRecipe(id:string,dir:string){
+  const recipe=catalog().find(v=>v.id===id);if(!recipe||recipe.validation_status==='unavailable')throw Error('Unsupported recipe.');
   if(!path.isAbsolute(dir)||!statSync(dir).isDirectory())throw Error('Select a local model directory.');const actual=realpathSync(dir);
   const operation=operationFor(recipe);if(!existsSync(workerPython(operation,recipe.id)))throw new Fault('PIPELINE_INCOMPLETE','Install the recipe’s pinned environment first.');
   const pinned=recipe.source.weights&&publishers()[recipe.source.weights];
@@ -104,6 +92,11 @@ export function routes(app:FastifyInstance,store:Store){
   const readOnlyLease={owned(){},resident(){},external(){},materialized(){},uncertain(){}};
   await invokeWorker(model,operation,'Component preflight',[],[],{}, {signal:AbortSignal.timeout(30000),lease:readOnlyLease,phase(){},delta(){}},store,true);
   const installed=store.setting<ExtraModel[]>('installed-recipes',[]).filter(m=>m.id!==model.id);store.set('installed-recipes',[...installed,model]);await inv.refreshAfterChange();return model;
+ }
+ catalogRoutes(app,jobs,registerRecipe);
+ app.post(base+'/recipes/install',r=>{
+  const q=z.object({id:z.string(),path:z.string()}).strict().parse(r.body);
+  return registerRecipe(q.id,q.path);
  });
  app.post(base+'/voice/transcribe',r=>{if(!Buffer.isBuffer(r.body)||!r.body.length||r.body.length>16*2**20)throw Error('Record a nonempty utterance under 16 MiB.');
    const file=path.join(tmp,randomUUID()+'.audio');writeFileSync(file,r.body,{mode:0o600});try{return jobs.submit({idempotencyKey:randomUUID(),operation:'audio.transcribe',prompt:'Transcribe this unsaved utterance.'},'voice',file)}catch(e){rmSync(file,{force:true});throw e}});

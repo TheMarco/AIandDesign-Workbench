@@ -1,8 +1,12 @@
 import {acquire,publishers} from '../packages/adapters/acquire';
 import path from 'node:path';
+import {defaults} from '../packages/adapters/inventory';
+import {catalogFit,requireCatalogFit} from '../packages/adapters/catalog-fit';
+import {memory} from '../packages/core/scheduler';
 import {sqlite} from '../packages/storage';
 const [repo,root]=process.argv.slice(2),p=publishers()[repo];
 if(!p||!root)throw Error('Usage: fetch-model <pinned publisher/repository> <existing storage directory>');
+requireCatalogFit(catalogFit(p,await memory(),defaults));
 const signal=new AbortController();process.once('SIGINT',()=>signal.abort());
 let last=0;
 console.log('Fetching '+p.repo+' at '+p.revision+' ('+(p.bytes/1e9).toFixed(2)+' GB)');

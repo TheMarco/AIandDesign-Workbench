@@ -7,7 +7,9 @@ import {Store,restore} from '../packages/storage';
 import {Task} from '../packages/contracts';
 import {Decision,distribution,nativeResult,parseChoice} from '../packages/core/decisions';
 import {fit,calibrated} from '../packages/core/calibration';
-import {fits} from '../packages/core/scheduler';
+import {defaultHeadroom,fits,GiB} from '../packages/core/scheduler';
+import {catalogFit,requireCatalogFit,starterGGUF} from '../packages/adapters/catalog-fit';
+import {publishers} from '../packages/adapters/acquire';
 import {contextBound} from '../packages/adapters/execute';
 import {validateWire} from '../apps/service/clients';
 import {resolveWithin} from '../packages/tools';
@@ -20,6 +22,27 @@ test('admission transfers materialized bytes and preserves all future growth',()
  assert.equal(fits({...snap,available:42},[{peak:20,observed:10}],45,16,.75,8),true);
  assert.equal(fits({...snap,pressure:'Critical'},[],0,1,.75,8),false);
  assert.equal(fits(snap,[],90,8,.75,8),false);
+});
+test('catalog checks installed RAM, headroom and temporary pressure separately',()=>{
+ const entries=publishers();
+ function fitOn(repo:string,installed:number,free=installed,headroom=defaultHeadroom(installed*GiB)){
+  return catalogFit(entries[repo],{total:installed*GiB,available:free*GiB},{managedFraction:.75,headroomGiB:headroom});
+ }
+ const small=fitOn(starterGGUF,8);
+ assert.equal(small.status,'fits');
+ assert.equal(small.budgetBytes,6*GiB);
+ assert.equal(defaultHeadroom(8*GiB),1);
+ assert.equal(defaultHeadroom(128*GiB),8);
+ const busy=fitOn(starterGGUF,8,2);
+ assert.equal(busy.currentlyLimited,true);
+ assert.doesNotThrow(()=>requireCatalogFit(busy));
+ const image='black-forest-labs/FLUX.2-klein-4B';
+ assert.throws(()=>requireCatalogFit(fitOn(image,16)),{code:'MODEL_TOO_LARGE'});
+ assert.equal(fitOn(image,64).status,'fits');
+ assert.equal(fitOn(starterGGUF,16,16,14).status,'too-large');
+ const adapter=fitOn('jaredpalmer/kev-4b',8);
+ assert.equal(adapter.status,'unknown');
+ assert.equal(adapter.estimatedBytes,null);
 });
 test('choice, ordinal and boolean outputs retain provenance and reject missing probability mass',()=>{
  const d=Decision.parse({question:'Pick',choices:['a','b'],method:'native'});

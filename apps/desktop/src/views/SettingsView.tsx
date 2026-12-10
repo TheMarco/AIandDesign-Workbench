@@ -404,7 +404,7 @@ export function SettingsView(): React.JSX.Element {
             rows={3}
             value={rootsRaw}
             onChange={(e) => setRootsRaw(e.target.value)}
-            placeholder="/Volumes/MARCO-4TB/models"
+            placeholder="Use Add folder… to select your model directory"
           />
         </div>
 

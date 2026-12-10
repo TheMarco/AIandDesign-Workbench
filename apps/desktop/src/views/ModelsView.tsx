@@ -26,11 +26,9 @@ import {
 import {
   errMsg,
   fmtBytes,
-  TERMINAL,
   usePollJob,
   type CatalogDownload,
   type CatalogEntry,
-  type DownloadTrack,
   type Job,
   type Model,
 } from '../types';
@@ -76,11 +74,294 @@ function Probe({ id }: { id: string }): React.JSX.Element {
   );
 }
 
-function CatalogSection(): React.JSX.Element {
+function FitBadge({ entry }: { entry: CatalogEntry }): React.JSX.Element {
+  const fit = entry.fit;
+  if (!fit || fit.status === 'unknown') {
+    return (
+      <span className="wb-badge warn" title="The coordinator has no working-memory estimate for this entry, so fit can't be checked.">
+        <WarningCircle size={12} weight="fill" />
+        <span>Fit unknown</span>
+      </span>
+    );
+  }
+  if (fit.status === 'too-large') {
+    return (
+      <span
+        className="wb-badge bad"
+        title={`Needs about ${fmtBytes(fit.estimatedBytes ?? fit.totalBytes)} of working memory, over the ${fmtBytes(fit.budgetBytes)} Mac budget.`}
+      >
+        <WarningCircle size={12} weight="fill" />
+        <span>Too large for this Mac</span>
+      </span>
+    );
+  }
+  return (
+    <span className="wb-badge ok" title={`Estimated working memory ${fmtBytes(fit.estimatedBytes ?? fit.totalBytes)} is within the ${fmtBytes(fit.budgetBytes)} Mac budget.`}>
+      <CheckCircle size={12} weight="fill" />
+      <span>Fits on this Mac</span>
+    </span>
+  );
+}
+
+function CatalogCard({
+  entry,
+  starting,
+  onStart,
+}: {
+  entry: CatalogEntry;
+  starting: boolean;
+  onStart: (entry: CatalogEntry, directory: string | null) => Promise<void>;
+}): React.JSX.Element {
+  const [confirming, setConfirming] = useState(false);
+  const [customDir, setCustomDir] = useState<string | null>(null);
+  const [useDefault, setUseDefault] = useState(true);
+  const fit = entry.fit;
+  const tooLarge = fit?.status === 'too-large';
+  const blockReason = tooLarge
+    ? `Download disabled: needs about ${fmtBytes(fit.estimatedBytes ?? fit.totalBytes)} of working memory, over the ${fmtBytes(fit.budgetBytes)} Mac budget.`
+    : null;
+
+  async function choose(): Promise<void> {
+    const dir = await chooseDirectory();
+    if (dir) {
+      setCustomDir(dir);
+      setUseDefault(false);
+    }
+  }
+
+  async function start(): Promise<void> {
+    await onStart(entry, useDefault ? null : customDir);
+    setConfirming(false);
+    setUseDefault(true);
+    setCustomDir(null);
+  }
+
+  return (
+    <div className="wb-card wb-stack-sm">
+      <div className="wb-row-between" style={{ alignItems: 'flex-start' }}>
+        <strong style={{ fontSize: 13 }}>{entry.name || entry.repo}</strong>
+        {entry.gated && (
+          <span className="wb-badge warn">
+            <LockSimple size={11} /> Gated
+          </span>
+        )}
+      </div>
+      <div className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-word' }}>
+        {entry.repo}
+      </div>
+      <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 12 }}>
+        <span className="wb-badge" title="Download size on disk">Download {fmtBytes(entry.bytes)}</span>
+        <span className="wb-badge" title="Estimated working memory when loaded">
+          Est. RAM {fit && fit.estimatedBytes != null ? fmtBytes(fit.estimatedBytes) : 'unknown'}
+        </span>
+        <span className="wb-badge" title="Mac budget for model working memory">
+          budget {fit ? fmtBytes(fit.budgetBytes) : '—'}
+        </span>
+        <FitBadge entry={entry} />
+      </div>
+      {entry.recipes.length > 0 && !entry.recipes[0].workerReady && (
+        <p className="wb-hint">Install the {entry.recipes[0].worker} worker from your source checkout with <code>sh scripts/worker-env.sh {entry.recipes[0].worker}</code>.</p>
+      )}
+      {(!fit || fit.status === 'unknown') && (
+        <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+          Working-memory estimate unavailable, so fit can&apos;t be checked. Download size is shown above —
+          proceed only if you have headroom.
+        </p>
+      )}
+      {fit?.currentlyLimited && !tooLarge && (
+        <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+          Currently available memory is below this estimate plus system headroom. Close other apps before running this model.
+        </p>
+      )}
+      {!entry.directGGUF && (!entry.recipes || entry.recipes.length === 0) && (
+        <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+          No supported Workbench recipe for this repo — check the publisher page for manual use.
+        </p>
+      )}
+      {!confirming ? (
+        <div style={{ marginTop: 'auto', paddingTop: 6 }}>
+          <button
+            type="button"
+            className="wb-btn wb-btn-secondary wb-btn-xs"
+            disabled={starting || tooLarge}
+            title={blockReason ?? undefined}
+            onClick={() => setConfirming(true)}
+          >
+            <CloudArrowDown size={14} />
+            <span>Download…</span>
+          </button>
+          {blockReason && (
+            <p className="wb-muted" style={{ fontSize: 12, margin: '6px 0 0' }}>{blockReason}</p>
+          )}
+        </div>
+      ) : (
+        <div className="wb-stack-sm" style={{ paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+          <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 12 }}>
+            <span className="wb-badge wb-mono">rev {String(entry.revision).slice(0, 10)}</span>
+            <span className="wb-badge">{entry.license || 'Check publisher license'}</span>
+            <span className="wb-badge">Download {fmtBytes(entry.bytes)}</span>
+          </div>
+          <div className="wb-row" style={{ fontSize: 12 }}>
+            <label className="wb-row" style={{ gap: 4 }}>
+              <input
+                type="radio"
+                name={`dir-${entry.repo}`}
+                checked={useDefault}
+                onChange={() => setUseDefault(true)}
+              />
+              <span title={entry.modelDirectory}>Default folder</span>
+            </label>
+            <label className="wb-row" style={{ gap: 4 }}>
+              <input
+                type="radio"
+                name={`dir-${entry.repo}`}
+                checked={!useDefault}
+                onChange={() => setUseDefault(false)}
+              />
+              <span>Choose folder…</span>
+            </label>
+          </div>
+          {useDefault && <p className="wb-hint" style={{ overflowWrap: 'anywhere' }}>{entry.modelDirectory}</p>}
+          {!useDefault && (
+            <div className="wb-row" style={{ fontSize: 12 }}>
+              <button
+                type="button"
+                className="wb-btn wb-btn-secondary wb-btn-xs"
+                onClick={() => void choose()}
+              >
+                <span>{customDir ? 'Change folder…' : 'Choose existing folder…'}</span>
+              </button>
+              {customDir && (
+                <span className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
+                  {customDir}
+                </span>
+              )}
+            </div>
+          )}
+          <div className="wb-row">
+            <button
+              type="button"
+              className="wb-btn wb-btn-primary wb-btn-xs"
+              disabled={starting || (!useDefault && !customDir)}
+              onClick={() => void start()}
+            >
+              <CloudArrowDown size={14} />
+              <span>{starting ? 'Starting…' : 'Start download'}</span>
+            </button>
+            <button
+              type="button"
+              className="wb-btn wb-btn-secondary wb-btn-xs"
+              disabled={starting}
+              onClick={() => setConfirming(false)}
+            >
+              <span>Back</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UseActions({
+  track,
+  entry,
+  onUsed,
+  onReloadCatalog,
+}: {
+  track: CatalogDownload;
+  entry: CatalogEntry | undefined;
+  onUsed: () => void;
+  onReloadCatalog: () => void;
+}): React.JSX.Element {
+  const [busyKind, setBusyKind] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
+
+  async function use(kind: 'gguf' | 'recipe', recipeId?: string): Promise<void> {
+    const key = kind === 'gguf' ? 'gguf' : recipeId ?? 'recipe';
+    setBusyKind(key);
+    setError(null);
+    try {
+      await api('/catalog/use', {
+        downloadId: track.id,
+        kind,
+        ...(recipeId ? { recipeId } : {}),
+      });
+      toast.push('Model registered — inventory refreshing', 'ok');
+      onUsed();
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusyKind(null);
+    }
+  }
+
+  if (!entry) return <></>;
+  const recipes = entry.recipes ?? [];
+  return (
+    <div className="wb-stack-sm" style={{ marginTop: 8 }}>
+      {entry.directGGUF && (
+        <div className="wb-row">
+          <button
+            type="button"
+            className="wb-btn wb-btn-primary wb-btn-xs"
+            disabled={busyKind !== null}
+            onClick={() => void use('gguf')}
+          >
+            <span>{busyKind === 'gguf' ? 'Registering…' : 'Use as GGUF'}</span>
+          </button>
+        </div>
+      )}
+      {recipes.map((r) => (
+        <div key={r.id} className="wb-stack-sm">
+          <div className="wb-row">
+            <button
+              type="button"
+              className="wb-btn wb-btn-secondary wb-btn-xs"
+              disabled={busyKind !== null || !r.workerReady}
+              title={r.workerReady ? undefined : `Worker "${r.worker}" is not set up`}
+              onClick={() => void use('recipe', r.id)}
+            >
+              <span>{busyKind === r.id ? 'Registering…' : `Use recipe: ${r.name}`}</span>
+            </button>
+            {!r.workerReady && (
+              <span className="wb-badge warn">
+                <WarningCircle size={11} /> Worker missing
+              </span>
+            )}
+          </div>
+          {!r.workerReady && (
+            <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+              Worker <span className="wb-mono">{r.worker}</span> isn&apos;t set up. Run{' '}
+              <span className="wb-mono">sh scripts/worker-env.sh {r.worker}</span>, then{' '}
+              <button
+                type="button"
+                className="wb-btn wb-btn-secondary wb-btn-xs"
+                onClick={() => onReloadCatalog()}
+              >
+                <ArrowsClockwise size={12} />
+                <span>Refresh catalog</span>
+              </button>
+            </p>
+          )}
+        </div>
+      ))}
+      {!entry.directGGUF && recipes.length === 0 && (
+        <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+          No supported Workbench recipe for this download.
+        </p>
+      )}
+      <ErrorNote error={error} />
+    </div>
+  );
+}
+
+function CatalogSection({ refreshInventory }: { refreshInventory: () => void }): React.JSX.Element {
   const [entries, setEntries] = useState<CatalogEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [tracks, setTracks] = useState<DownloadTrack[]>([]);
+  const [startingRepo, setStartingRepo] = useState<string | null>(null);
+  const [tracks, setDownloads] = useState<CatalogDownload[]>([]);
   const toast = useToast();
 
   const load = useCallback(async () => {
@@ -92,52 +373,58 @@ function CatalogSection(): React.JSX.Element {
     }
   }, []);
 
+  const refreshDownloads = useCallback(async () => {
+    try {
+      setDownloads(await api<CatalogDownload[]>('/catalog/downloads'));
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  }, []);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void refreshDownloads();
+  }, [load, refreshDownloads]);
 
+  const downloading = tracks.some(t => t.state === 'downloading');
   useEffect(() => {
-    if (!tracks.some((t) => !TERMINAL.has(t.state))) return;
-    const timer = setInterval(async () => {
-      const next = await Promise.all(
-        tracks.map(async (t) => {
-          if (TERMINAL.has(t.state)) return t;
-          try {
-            const d = await api<CatalogDownload>(`/catalog/download/${t.id}`);
-            return {
-              ...t,
-              state: d.state,
-              bytes: d.bytes ?? t.bytes,
-              file: d.file ?? t.file,
-              error: d.error ?? null,
-            };
-          } catch {
-            return t;
-          }
-        }),
-      );
-      setTracks(next);
+    if (!downloading) return;
+    const timer = setInterval(() => {
+      void refreshDownloads();
     }, 2000);
     return () => clearInterval(timer);
-  }, [tracks]);
+  }, [downloading, refreshDownloads]);
 
-  async function download(repo: string): Promise<void> {
+  useEffect(() => {
+    function onShow(): void {
+      if (document.hidden) return;
+      void refreshDownloads();
+    }
+    document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('focus', onShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onShow);
+      window.removeEventListener('focus', onShow);
+    };
+  }, [refreshDownloads]);
+
+  const entryByRepo = new Map((entries ?? []).map((e) => [e.repo, e]));
+
+  async function startDownload(entry: CatalogEntry, directory: string | null): Promise<void> {
     setError(null);
+    setStartingRepo(entry.repo);
     try {
-      const directory = await chooseDirectory();
-      if (!directory) return;
-      setBusy(true);
-      const d = await api<{ id: string; state: string }>('/catalog/download', {
-        repo,
-        directory,
+      await api('/catalog/download', {
+        repo: entry.repo,
+        ...(directory ? { directory } : {}),
         idempotencyKey: crypto.randomUUID(),
       });
-      setTracks((prev) => [...prev, { repo, id: d.id, state: d.state }]);
-      toast.push(`Download started for ${repo}`, 'ok');
+      toast.push(`Download started for ${entry.repo}`, 'ok');
+      void refreshDownloads();
     } catch (e) {
       setError(errMsg(e));
     } finally {
-      setBusy(false);
+      setStartingRepo(null);
     }
   }
 
@@ -146,13 +433,24 @@ function CatalogSection(): React.JSX.Element {
     try {
       await api(`/catalog/download/${id}/cancel`, {});
       toast.push('Download cancellation requested');
+      void refreshDownloads();
     } catch (e) {
       setError(errMsg(e));
     }
   }
 
+  const groups = new Map<string, CatalogEntry[]>();
+  for (const e of [...(entries ?? [])].sort(
+    (a, b) => (a.purpose || '').localeCompare(b.purpose || '') || (a.name || a.repo).localeCompare(b.name || b.repo),
+  )) {
+    const key = e.purpose || 'Other';
+    const list = groups.get(key);
+    if (list) list.push(e);
+    else groups.set(key, [e]);
+  }
+
   return (
-    <section className="wb-surface wb-stack" aria-label="Model catalog">
+    <section className="wb-surface wb-stack" aria-label="Model catalog" id="wb-model-catalog" tabIndex={-1}>
       <div className="wb-section-head">
         <div>
           <h2 className="wb-section-title">
@@ -160,7 +458,7 @@ function CatalogSection(): React.JSX.Element {
             <span>Catalog</span>
           </h2>
           <p className="wb-section-desc">
-            Pinned publisher revisions verified by component checksums. Downloading and inference are separate actions.
+            Choose a model for your task. Compare its download size and estimated RAM with the budget on this Mac.
           </p>
         </div>
         <button
@@ -175,88 +473,104 @@ function CatalogSection(): React.JSX.Element {
 
       <ErrorNote error={error} />
 
+      {tracks.length > 0 && (
+        <div className="wb-stack-sm" style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+          <h3 className="wb-section-title" style={{ fontSize: 13 }}>Downloads</h3>
+          <ul className="wb-list">
+            {tracks.map((t) => {
+              const entry = entryByRepo.get(t.repo);
+              const total = entry?.bytes;
+              const done = t.state === 'complete';
+              const failed = t.state === 'failed';
+              return (
+                <li key={t.id} className="wb-card wb-stack-sm">
+                  <div className="wb-row-between">
+                    <div className="wb-row" style={{ gap: 8, minWidth: 0 }}>
+                      <strong className="wb-mono" style={{ fontSize: 12.5, wordBreak: 'break-word' }}>{t.repo}</strong>
+                      <span className={`wb-badge ${done ? 'ok' : failed ? 'bad' : 'accent'}`}>
+                        {t.state}
+                      </span>
+                      {t.bytes != null && (
+                        <span className="wb-muted wb-tabular" style={{ fontSize: 12 }}>
+                          {fmtBytes(t.bytes)}{total != null ? ` of ${fmtBytes(total)}` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <div className="wb-row" style={{ gap: 6 }}>
+                      {(failed || t.state === 'cancelled') && entry && (
+                        <button
+                          type="button"
+                          className="wb-btn wb-btn-secondary wb-btn-xs"
+                          disabled={startingRepo === t.repo || entry.fit.status === 'too-large'}
+                          title={t.path ? `Retries into ${t.path}` : 'Retries into the default folder'}
+                          onClick={() => void startDownload(entry, t.path)}
+                        >
+                          <ArrowsClockwise size={12} />
+                          <span>Retry</span>
+                        </button>
+                      )}
+                      {t.state==='downloading' && (
+                        <button
+                          type="button"
+                          className="wb-btn wb-btn-danger wb-btn-xs"
+                          onClick={() => void cancel(t.id)}
+                        >
+                          <Stop size={12} weight="fill" />
+                          <span>Cancel</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {total != null && t.bytes != null && !done && (
+                    <progress
+                      max={total}
+                      value={Math.min(t.bytes, total)}
+                      style={{ width: '100%', height: 6 }}
+                      aria-label={`Download progress for ${t.repo}`}
+                    />
+                  )}
+                  {(t.file || t.path) && (
+                    <div className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
+                      {t.file || t.path}
+                    </div>
+                  )}
+                  {t.error && <ErrorNote error={t.error} />}
+                  {done && (
+                    <UseActions
+                      track={t}
+                      entry={entry}
+                      onUsed={refreshInventory}
+                      onReloadCatalog={() => void load()}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {!entries ? (
         <SkeletonList count={2} />
       ) : entries.length === 0 ? (
         <Empty compact icon={<Package size={18} />} text="Catalog is empty." />
       ) : (
-        <div className="wb-grid-2">
-          {entries.map((e) => (
-            <div key={`${e.repo}@${e.revision}`} className="wb-card wb-stack-sm">
-              <div className="wb-row-between" style={{ alignItems: 'flex-start' }}>
-                <strong className="wb-mono" style={{ fontSize: 12.75, wordBreak: 'break-word' }}>
-                  {e.repo}
-                </strong>
-                {e.gated && (
-                  <span className="wb-badge warn">
-                    <LockSimple size={11} /> Gated
-                  </span>
-                )}
-              </div>
-              <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 12 }}>
-                <span className="wb-badge wb-mono">rev {String(e.revision).slice(0, 10)}</span>
-                <span className="wb-badge">{fmtBytes(e.bytes)}</span>
-                <span className="wb-badge">{e.license}</span>
-                {typeof e.components === 'number' && (
-                  <span className="wb-badge">{e.components} files</span>
-                )}
-              </div>
-              <div style={{ marginTop: 'auto', paddingTop: 6 }}>
-                <button
-                  type="button"
-                  className="wb-btn wb-btn-secondary wb-btn-xs"
-                  disabled={busy}
-                  onClick={() => void download(e.repo)}
-                >
-                  <CloudArrowDown size={14} />
-                  <span>Download…</span>
-                </button>
-              </div>
+        [...groups].map(([purpose, list]) => (
+          <div key={purpose} className="wb-stack-sm">
+            <h3 className="wb-section-title" style={{ fontSize: 13 }}>{purpose}</h3>
+            <div className="wb-grid-2">
+              {list.map((e) => (
+                <CatalogCard
+                  key={`${e.repo}@${e.revision}`}
+                  entry={e}
+                  starting={startingRepo === e.repo || tracks.some(t => t.repo === e.repo && t.state === 'downloading')}
+                  onStart={startDownload}
+                />
+              ))}
             </div>
-          ))}
-        </div>
+          </div>
+        ))
       )}
 
-      {tracks.length > 0 && (
-        <div className="wb-stack-sm" style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-          <h3 className="wb-section-title" style={{ fontSize: 13 }}>Downloads</h3>
-          <ul className="wb-list">
-            {tracks.map((t) => (
-              <li key={t.id} className="wb-card wb-row-between">
-                <div style={{ minWidth: 0 }}>
-                  <div className="wb-row" style={{ gap: 8 }}>
-                    <strong className="wb-mono" style={{ fontSize: 12.5 }}>{t.repo}</strong>
-                    <span className={`wb-badge ${t.state === 'complete' ? 'ok' : t.state === 'failed' ? 'bad' : 'accent'}`}>
-                      {t.state}
-                    </span>
-                    {t.bytes != null && (
-                      <span className="wb-muted wb-tabular" style={{ fontSize: 12 }}>
-                        {fmtBytes(t.bytes)}
-                      </span>
-                    )}
-                  </div>
-                  {t.file && (
-                    <div className="wb-mono wb-muted" style={{ fontSize: 11.5, marginTop: 4, wordBreak: 'break-all' }}>
-                      {t.file}
-                    </div>
-                  )}
-                  {t.error && <ErrorNote error={t.error} />}
-                </div>
-                {!TERMINAL.has(t.state) && (
-                  <button
-                    type="button"
-                    className="wb-btn wb-btn-danger wb-btn-xs"
-                    onClick={() => void cancel(t.id)}
-                  >
-                    <Stop size={12} weight="fill" />
-                    <span>Cancel</span>
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }
@@ -316,6 +630,11 @@ export function ModelsView(): React.JSX.Element {
 
   return (
     <section className="wb-stack-lg" aria-label="Models">
+      <div className="wb-row"><button type="button" className="wb-btn wb-btn-secondary wb-btn-sm" onClick={() => {
+        const catalog = document.getElementById('wb-model-catalog');
+        catalog?.focus();
+        catalog?.scrollIntoView({ block: 'start' });
+      }}><Package size={16} /> Browse model catalog and downloads</button></div>
       <div className="wb-kpi-grid">
         <div className="wb-kpi">
           <div className="wb-kpi-label">Discovered models</div>
@@ -544,7 +863,7 @@ export function ModelsView(): React.JSX.Element {
         )}
       </div>
 
-      <CatalogSection />
+      <CatalogSection refreshInventory={() => void inspect()} />
     </section>
   );
 }

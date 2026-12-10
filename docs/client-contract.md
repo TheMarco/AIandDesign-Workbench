@@ -10,6 +10,14 @@ Use `POST /route/preview` to inspect the chosen binding and alternatives. Use `G
 
 Structured, native and candidate decision methods use a question, choices and evidence. Rules use a literal contains condition. Optional scale and abstention labels are validated by the [decision contract](../packages/core/decisions.ts). Ordered workflow steps use the [workflow contract](../packages/core/workflow.ts). The [service routes](../apps/service/routes.ts) define installation, backup, source grants, calibrated evaluations and recommendations.
 
+## First-run setup and acquisition
+
+All routes use the authenticated `/api/v1` prefix. `GET /setup` reports host memory, available memory, the configured model budget, default model directory and detected chat and speech support. `GET /catalog` returns pinned publishers, download sizes, compatible recipes, worker readiness and a per-entry fit estimate. `fit.status` is `fits`, `too-large` or `unknown`. `currentlyLimited` describes temporary memory availability.
+
+Submit `POST /catalog/download` with `repo`, a UUID `idempotencyKey`, and optionally an existing absolute `directory`. Omit the directory to use the user's model library. A known over-budget download returns HTTP 409 with `MODEL_TOO_LARGE` before transfer. Poll `GET /catalog/download/:id` or `GET /catalog/downloads`. To cancel, post to `/catalog/download/:id/cancel`. Retry with a new key and the same directory to resume. The complete entry's `file` holds the verified pipeline directory.
+
+After completion, post `{downloadId, kind: "gguf"}` to `/catalog/use` for the standalone starter, or `{downloadId, kind: "recipe", recipeId}` for a matching recipe. The runtime must be installed. Existing local pipelines can also be registered through `/recipes/install`.
+
 ## CLI and scoped clients
 
 Run `node dist/cli.cjs --help` for supported commands. The packaged CLI and Node interpreter also live under the app’s `Contents/Resources/workbench/`. For commands using storage directly in a packaged-only installation, set `WB_RESOURCES` to that directory.

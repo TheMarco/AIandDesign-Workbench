@@ -4,17 +4,17 @@ Verified on December 10, 2026 on an Apple M3 Max MacBook Pro with 128 GiB unifie
 
 ## Image workflow
 
-Draw Things desktop 26.1123.0 has its model folder on MARCO-4TB and FLUX.3 [klein] 5.6B selected. Workbench uses the official native CLI v26.1128.0. The distilled Q8P checkpoint, Qwen 3 VL encoder and FLUX VAE sum to 10,483,296,256 bytes. All three SHA-256 hashes, the CLI hash and native specification appear in [the manifest](../recipes/draw-things.json). The desktop and the workbench share those weights. Image tasks default to this binding. Other image engines can be selected explicitly.
+Draw Things desktop 26.1123.0 has its model folder in a user-selected local folder and FLUX.3 [klein] 5.6B selected. Workbench uses the official native CLI v26.1128.0. The distilled Q8P checkpoint, Qwen 3 VL encoder and FLUX VAE sum to 10,483,296,256 bytes. All three SHA-256 hashes, the CLI hash and native specification appear in [the manifest](../recipes/draw-things.json). The desktop and the workbench share those weights. Image tasks default to this binding. Other image engines can be selected explicitly.
 
 | Run | Result |
 |---|---|
-| Native text-to-image, job `51be243c-a7ef-4a98-95b2-8d2d13877147` | A green ceramic cup, 512 × 512, seed 113, 16 steps, guidance 1, shift 16. [PNG](../build/examples/flux3-original.png) · [Manifest](../build/examples/flux3-original.png.json) |
-| Single-reference edit, job `19440d56-71af-41e9-849f-87fa16393d1c` | Blue glaze with the same framing, handle and lighting. The edit records the original asset ID and SHA-256. [PNG](../build/examples/flux3-edit.png) · [Manifest](../build/examples/flux3-edit.png.json) |
+| Native text-to-image, job `51be243c-a7ef-4a98-95b2-8d2d13877147` | A green ceramic cup, 512 × 512, seed 113, 16 steps, guidance 1, shift 16. [PNG](guide-images/flux3-original.png) |
+| Single-reference edit, job `19440d56-71af-41e9-849f-87fa16393d1c` | Blue glaze with the same framing, handle and lighting. The edit records the original asset ID and SHA-256. [PNG](guide-images/flux3-edit.png) |
 | Independent vision check, job `bb3c9ef2-675e-445f-a2aa-4dd7746c3bd0` | The local Bonsai 27B 2-bit vision model received the edited PNG and answered “Blue.” This model needed more than 512 output tokens to produce a final answer. |
-| MFLUX 0.24.0 | FLUX.2 Klein 4B generated and edited a separate cup at 256 × 256 and four steps. [Original](../build/examples/green-mug.png) · [Edit](../build/examples/blue-mug-edit.png) |
+| MFLUX 0.24.0 | FLUX.2 Klein 4B generated and edited a separate cup at 256 × 256 and four steps. |
 | Private ComfyUI `c194dd00cd42aa18d9dbf27d977bf6b85d9ea565` | AlbedoBase XL v2 produced a 512 × 512 PNG at six steps using a fixed SDXL graph, private database and local checkpoint. Job `36119b65-321b-4441-a4ff-0f8895939833`. |
 
-On the delivered application, automatic routing selected the same native edit binding and job `abea5927-6bef-4978-8774-12daeb88eec2` completed with its default 16 steps. The original and edited assets are available in the production Media gallery.
+On the validation installation, automatic routing selected the same native edit binding and job `abea5927-6bef-4978-8774-12daeb88eec2` completed with its default 16 steps. The original and edited assets are pictured in the linked guide examples.
 
 The Draw Things interface accepts multiple references. The hardware test used one. Local caption expansion records the actual caption used. When a text model produces no final caption, generation can use the submitted prompt. The example manifest records the original scene description.
 
@@ -30,7 +30,7 @@ During the first ComfyUI check its legacy migration renamed the existing `app/us
 | Code and retrieval | Job `3adffccf-954b-44b9-86f1-b2c48a47b2be` fixed a subtraction bug in an isolated worktree. The numeric addition test and patch checks passed. The source working tree was preserved. A grounded answer cited `arithmetic.test.js:2` from the indexed revision. |
 | Speech and transcription | An installed macOS voice generated WAV audio. Faster-whisper 1.2.1 returned “Offline speech works.” Digital silence produced zero segments and an empty draft. The user confirmed that holding the microphone control in the packaged app produced an editable transcript. The temporary raw capture directory was empty afterward. |
 | Waveform understanding | MLX Audio 0.6.10 with Qwen2-Audio-7B-Instruct-4bit identified the words “local speech is ready” from the actual waveform. Job `f6013b9a-6568-4079-8be6-12de939e446f`. |
-| Stable Audio 3 Small | Separate MLX music and SFX pipelines produced 44.1 kHz stereo PCM, three and two seconds respectively. Duration, channels and file headers were inspected. [Instrumental](../build/examples/instrumental.wav) · [Door sound](../build/examples/door.wav) |
+| Stable Audio 3 Small | Separate MLX music and SFX pipelines produced 44.1 kHz stereo PCM, three and two seconds respectively. Duration, channels and file headers were inspected. |
 | Local clients | Codex CLI 0.163.0 completed a Responses tool/result round trip and printed WORKBENCH_READY. Exclusive direct mode returned DIRECT_READY. A conflicting speech job queued and ran after release. A maintained MCP client listed eight tools, submitted the speech job, disconnected, reconnected and read 4,096 of 59,072 audio bytes. Flint did not consistently choose the optional MCP tool from a natural-language instruction. |
 
 ## Acceptance matrix
@@ -52,7 +52,7 @@ During the first ComfyUI check its legacy migration renamed the existing `app/us
 | A16–19 · Repositories and history | Observed isolated worktree fix and grounded answer. Policy tests cover path access, ignores, stale sources, receipt reconciliation, idempotency and conflicting keys. |
 | A20–21 · Images | Observed native and MFLUX generation and reference editing. Cancelling MFLUX during denoising terminated the owned process and left the final artifact count unchanged. |
 | A22–24 · Voice | Observed speech round trip, silence and physical microphone draft. Automated checks reject tool and reasoning markup for synthesis. Capture observes device disconnect and sleep. Physical device removal and a real sleep cycle were not exercised. |
-| A25–26 · Audio | Observed direct waveform answer and two real creative-audio outputs. File manifests and sample outputs are linked above. |
+| A25–26 · Audio | Observed direct waveform answer and two real creative-audio outputs. The results are described above. |
 | A27–29 · Clients | Observed MCP disconnect/reconnect, bounded output, real Codex tool round trip and exclusive queuing. |
 | A30 · Recovery | Policy tests reopened interrupted durable state, checked exclusive locking and reconciled uncertain effects. Runtime shutdown and restart were exercised. |
 | A31 · Disk and sleep | Partial. The low-space guard passed. A temporary model root disappeared and reappeared correctly. The packaged sidecar accepted simulated sleep and wake notifications, queued a real speech job while suspended, and completed it after wake. Mounting the disposable 48 MB test volume was denied by macOS. Physical disk removal, filling a real volume and hardware sleep/wake remain unverified. |

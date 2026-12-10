@@ -20,15 +20,15 @@ if(roots.length){
 }
 const publishers=JSON.parse(readFileSync(path.join(project,'recipes/publishers.json'),'utf8'));
 const catalog=JSON.parse(readFileSync(path.join(project,'recipes/catalog.json'),'utf8'));
-const directory=process.env.WB_MODEL_LIBRARY||path.join(project,'build/models');
+const directory=process.env.WB_MODEL_LIBRARY||(await api('/setup')).modelDirectory;
 for(const recipe of catalog.recipes){
  const publisher=publishers[recipe.source.weights];
  if(!publisher||recipe.validation_status==='unavailable')continue;
  const weights=path.join(directory,publisher.repo.replaceAll('/','--')+'-'+publisher.revision.slice(0,12));
  if(existsSync(weights)){const model=await api('/recipes/install',{id:recipe.id,path:weights});console.log('Registered',model.id)}
 }
-const executable=path.join(project,'build/runtimes/draw-things/draw-things-cli'),modelDirectory=path.join(directory,'draw-things');
-if(existsSync(executable)&&existsSync(modelDirectory)){
+const executable=process.env.WB_DRAW_THINGS_CLI,modelDirectory=process.env.WB_DRAW_THINGS_MODELS;
+if(executable&&modelDirectory&&existsSync(executable)&&existsSync(modelDirectory)){
  const models=await api('/runtimes/draw-things',{executable,modelDirectory});console.log('Registered',models.map(m=>m.id).join(', '));
 }
 const models=await api('/models');console.log(models.filter(m=>m.available).length,'available local bindings');

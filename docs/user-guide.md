@@ -4,7 +4,11 @@
 
 ### Get your first local reply
 
-Open **Local AI Workbench.app** in **MARCO-4TB → aistudio → build**. Keep the drive connected. You can read this guide before configuring a model. Use the sidebar or **⌘K → User guide** to come back. **Help for this screen** opens a relevant recipe and keeps your current form available.
+After building from source, open **Finder → Go → Go to Folder**, enter **~/Applications**, and open **Local AI Workbench.app**. Choose **Set up Workbench** on the Workbench screen to see your Mac’s RAM, model budget, download folder and detected runtimes. You can return to this panel after dismissing it. **User guide** is in the sidebar, and **Help for this screen** opens a recipe alongside your current form.
+
+**Try the app immediately.** Open **Media → Speak**, enter **Hello from my Mac**, leave **Voice** blank and click **Synthesize**. Play the recording in Media. This uses the system voice and works before you install any model.
+
+For chat, follow [Connect LM Studio for chat](#connect-lm-studio-for-chat) if you want LM Studio to manage text models, or [Run text models without LM Studio](#run-text-models-without-lm-studio) for a standalone starter. Once you have one available model:
 
 1. Open **Workbench**. Choose **New chat**, set **Operation** to **Chat**, and leave **Profile** on **Auto**.
 2. In **Task**, enter **Turn these notes into a packing checklist: ceramic cup, tissue paper, shipping label.** Expand **Model & routing** and click **Preview route**. Read the selected model and the reason.
@@ -23,7 +27,7 @@ Use this map when deciding what to open. **Models → Operations** and **Connect
 | --- | --- | --- |
 | Chat or summarize | Workbench → Chat | LM Studio, direct GGUF with llama.cpp, or a compatible MLX text worker. |
 | Answer from documents or change code | Knowledge or Workbench → Code | Grounded answers need structured output. Code runs need tool calls or structured actions. Use a capable local LM Studio model or a compatible direct llama.cpp model. Plain text generation alone is insufficient. |
-| Describe a photo or read visible text | Workbench → Vision | A model advertising vision. The verified photo reader on this Mac used LM Studio. |
+| Describe a photo or read visible text | Workbench → Vision | A model advertising vision. The reference installation used LM Studio for this task. |
 | Generate or edit an image | Media → Create image or Edit image | Draw Things runs FLUX 3 Image Klein distilled. MFLUX is another local recipe. The ComfyUI binding supports a fixed SDXL generation graph. Image inference runs independently of LM Studio. Optional caption expansion uses a local chat model. |
 | Transcribe, listen to a clip, speak, or compose music | Media | Faster-whisper or a configured whisper.cpp for transcription, Qwen2-Audio for waveform questions, a macOS voice for speech, and separate Stable Audio music and SFX pipelines. These run without the LM Studio server. |
 | Search project files or apply a literal decision rule | Knowledge → Search or Decisions → rules | The local index or a text comparison. Neither operation needs model weights. Asking for a written answer adds a chat-model step. |
@@ -31,7 +35,7 @@ Use this map when deciding what to open. **Models → Operations** and **Connect
 | Run the Workbench-managed Codex client | Connections → Local Codex client | The Codex CLI and an already loaded local LM Studio text instance with at least 16,384 tokens of actual context. |
 | Chain steps or compare models | Workflows or Evaluations | Each stage uses its own compatible runtime. For example, a recording can go from Whisper to local chat to macOS speech. |
 
-**Offline use.** Inference uses files on this Mac or the connected drive. Installing a missing runtime or downloading a catalog model is a separate action that may require internet access. A remote model listed by LM Studio is ineligible for Workbench local inference.
+**Offline use.** Inference uses the local model folders you configured. Installing a missing runtime or downloading a catalog model is a separate action that may require internet access. A remote model listed by LM Studio is ineligible for Workbench local inference.
 
 [Open Models](#screen-models) · [Open Connections](#screen-connections)
 
@@ -39,7 +43,7 @@ Use this map when deciding what to open. **Models → Operations** and **Connect
 
 ### Connect LM Studio for chat
 
-Use this recipe to make a conversation run on a particular LM Studio model. You need the LM Studio desktop app, its local **lms** CLI and at least one text model downloaded to this Mac. If you already chat in LM Studio, use that model for the first run.
+Install LM Studio and launch it once. It includes **lms**, the local command-line tool Workbench uses for discovery. In LM Studio's **Discover**, search for an Instruct GGUF and choose one size that fits this Mac. A small example is **Qwen2.5 1.5B Instruct Q4_K_M**. Download it and select it in the chat model picker. If you already chat in LM Studio, reuse that model. [LM Studio downloads](https://lmstudio.ai/) · [Finding a model](https://lmstudio.ai/docs/app/basics/download-model)
 
 1. Open **LM Studio → Developer** and turn on **Start server**. Use the local listener. The default Workbench address is **127.0.0.1** on port **1234**. If you use another port, enter the number in **Workbench sidebar → Settings → LM Studio port → Save settings**. A remote server or a proxy listening on that port cannot establish local model ownership.
 2. In LM Studio, load the text model you want to try. If you prefer Terminal, **lms ls** lists downloaded models, **lms load** lets you pick one, and **lms ps** lists loaded instances. Workbench can also load an eligible installed variant for ordinary chat.
@@ -97,12 +101,12 @@ LM Studio also supports MCP search providers. Its tool confirmation lets you ins
 
 Use this path if you want to work from your own GGUF or MLX model files. The supported local llama-server can run GGUF while the LM Studio server is stopped. MLX uses a separate Python worker and a complete local model directory.
 
-1. Locate a complete GGUF file and all its shards, or an MLX text model directory with its configuration, tokenizer and weights. In **Settings → Model roots (one per line)**, add the absolute directory on its own line. Keep other roots you use. Click **Save settings**.
-2. Open **Models → Refresh inventory**. For GGUF look for runtime **llama.cpp**. For MLX look for **MLX** and operation **chat**. An unavailable row gives a reason, for example a missing shard or missing executable. This build looks for a supported llama-server in the configured build's LM Studio backend location or the standard Homebrew/local bin locations. The MLX text worker uses the project's **mlx_text** environment.
-3. In a **New chat**, pin the direct model. Ask **What is two plus three? Reply with the number only.** Check the preview, submit and verify **5** plus the expected runtime/model identity in the route and run. The first cold load can take longer.
-4. For an apples-to-apples comparison, use the same prompt and expected answer in **Evaluations**. On this Mac, the direct Qwen2.5 3B GGUF and Qwen3.5 0.8B MLX both passed this arithmetic check. Choose a representative task from your own work before making a preference permanent.
+1. From Terminal, run `brew install llama.cpp`. Workbench detects the Homebrew **llama-server** when you refresh. [Homebrew package](https://formulae.brew.sh/formula/llama.cpp)
+2. In **Models → Catalog** find **Qwen2.5 1.5B Instruct · starter chat**. Check the download size, estimated working memory and your Mac's budget. Choose **Download…**, select **Default folder** or pick an existing folder, then click **Start download**.
+3. In **Models → Downloads**, watch the byte count. Once complete, click **Use as GGUF**. Workbench verifies the files, adds their folder and refreshes the model inventory. If the runner was missing, install it and click **Use as GGUF** again. You can reuse the download.
+4. In **Workbench → New chat**, pin the **llama.cpp** model. Ask **What is two plus three? Reply with the number only.** Preview the route, then submit. Look in **Runs** for the answer and model ID.
 
-If the model is absent, confirm the drive is mounted, the path points to the actual model directory, and the runtime is installed. From the project directory, **sh scripts/worker-env.sh mlx_text** installs the optional MLX text environment when needed. Model downloads and environment installation are separate from running an existing model.
+**Bring your own weights.** For GGUF use the folder with the complete file and all shards. For an MLX text model include the configuration, tokenizer and weights. For MLX install uv with `brew install uv`, then run `sh scripts/worker-env.sh mlx_text` from the source checkout. Add the model folder under **Settings → Model roots** (one absolute directory per line), save and choose **Models → Refresh inventory**. Expand the model row to see its operations and any missing components.
 
 [Open Settings](#screen-settings) · [Open Models](#screen-models)
 
@@ -110,11 +114,13 @@ If the model is absent, confirm the drive is mounted, the path points to the act
 
 Use **Connections → Inspect runtimes** first and read the reason beside the recipe you need. A **recipe** on this screen is a model/runtime configuration. The how-to recipes in this guide explain what to do with it.
 
-1. **For an existing installation**, connect MARCO-4TB before opening the app. Under **Local runtime bindings → Draw Things**, enter the native CLI executable and the directory containing the distilled model, encoder and VAE. Choose **Save Draw Things**. Workbench validates the pinned components. The separate Draw Things canvas can share the model directory.
-2. **For a Python pipeline**, use **Connections → Install recipe → Recipe id**. Enter the matching identifier, for example **audio.qwen2-audio-7b**, **audio.stable-audio-music**, or **audio.stable-audio-sfx**. Choose **Pick folder…**, select its complete directory, then **Register folder**. Each family also needs its worker environment. From the project directory, use **sh scripts/worker-env.sh image**, replacing the last argument with **audio**, **transcribe**, or **acestep** for those families. ACE-Step requires its own complete pipeline.
-3. **For a different local engine**, the **ComfyUI** binding takes its directory and a supported SDXL checkpoint. The **whisper.cpp** binding takes an executable and its matching model file. Save the binding, inspect again, and look for the operation you intend to use.
-4. **For missing weights**, open **Models → Catalog**, inspect the listed revision, size and license, then choose **Download…** and a destination with enough free space. Follow progress under **Downloads**. After completion, inspect **Connections → Recipes** and register the downloaded pipeline if needed.
-5. Try one small output in **Media**. Select the recipe explicitly for this check. In **History**, open the result metadata and confirm the model, dimensions or duration, then export the file.
+1. **Pick a task in Models → Catalog.** For image generation and editing choose FLUX.2 Klein. For recording transcripts choose MLX Whisper. For questions about a recording choose Qwen2-Audio. Stable Audio has separate downloads for music and sound effects.
+2. **Check the fit.** The catalog shows disk bytes to download and estimated working memory for a cold load. Workbench reads this Mac’s installed RAM and reserves headroom for macOS. An over-budget model is blocked before transfer. A temporarily busy Mac can run a fitting model later. An adapter marked **Fit unknown** also needs base weights whose memory cost Workbench cannot establish. LM Studio and Draw Things control their own downloads.
+3. **Set up the worker.** From Terminal in your source checkout, run `brew install uv`, then `sh scripts/worker-env.sh image` for FLUX.2 or `sh scripts/worker-env.sh audio` for the MLX speech, music and sound recipes. Faster-whisper uses the separate **transcribe** worker. ACE-Step requires its own **acestep** worker and a complete compatible pipeline.
+4. **Download and register.** Choose **Download…**, review the license and destination, and select **Start download**. The default is **~/Models/AIandDesign-Workbench**. You can choose an existing folder on another disk. In **Downloads** you can cancel or retry into the same folder. After completion choose **Use recipe** for the operation you want. If you have just installed the worker, choose **Refresh catalog** first. For weights you already have, use **Connections → Install recipe**, select the matching recipe and **Register folder**.
+5. **Try the result.** Open **Media**, select the operation and registered model, then run a short example. Play or open the result in Media. Open **Runs** for its model, parameters and timing.
+
+**For Draw Things**, install its native CLI and the three pinned FLUX.3 components, then choose their locations in **Connections → Local runtime bindings → Draw Things → Save Draw Things**. You can point the Draw Things canvas and Workbench at the same folder. For **ComfyUI**, select its directory and a supported SDXL checkpoint. For **whisper.cpp**, choose the executable and matching model file. [Draw Things downloads](https://drawthings.ai/downloads/) · [Pinned files and CLI download](https://github.com/TheMarco/AIandDesign-Workbench/blob/main/recipes/draw-things.json)
 
 [Open Connections](#screen-connections) · [Open Media](#screen-media)
 
@@ -132,7 +138,7 @@ Use **Connections → Inspect runtimes** first and read the reason beside the re
 2. In **Edit instruction**, type **Change the green glaze to blue. Keep the handle, framing, and lighting the same.** Leave **Recipe** on **Auto**. Turn off **Use a local language model to rewrite the edit instruction before FLUX renders** to send your exact words.
 3. Click the **Edit image** button below the recipe. When it finishes, look in **History** for **FLUX 3 edit.png**. The original stays in the gallery. Click **Export** beneath the version you want to keep as a separate file.
 
-If the sample is missing from History, click **Upload image** and choose **aistudio → build → examples → flux3-original.png**.
+If the sample is missing from History, click **Upload image** and choose **docs → guide-images → flux3-original.png** in your source checkout.
 
 The images above are an actual before-and-after pair from this Mac. Your edit can vary. **Runs** shows whether a submission is waiting, rendering, or finished.
 
@@ -169,7 +175,7 @@ In **Media → Create image**, describe what someone would see in a photograph. 
 
 **Caption expansion.** When enabled, Workbench can ask a local text model to rewrite your description before drawing. Turn it off for exact wording or to skip that extra task.
 
-**The standalone canvas.** In Finder, open **aistudio → build → runtimes → draw-things → Draw Things.app**. This installation uses the same weights and calls the model **FLUX.3 [klein] 5.6B**. To continue a Workbench image in another app, export the PNG first.
+**The standalone canvas.** In Finder, open **Draw Things.app** from wherever you installed it. Select the same model folder and choose **FLUX.3 [klein] 5.6B**. To continue a Workbench image in another app, export the PNG first.
 
 [Open Media](#screen-media)
 
@@ -241,7 +247,7 @@ Open **Media → Speak**. In **Text to speak**, enter **Come in. The coffee is r
 
 Open **Runs** to see when each job finishes. Return to **Media** and play each file in **History**. Use **Export** under each clip. If the music masks the voice or the door lands too early, adjust their levels or timing in your editor.
 
-For a reference, the verified piano and door examples are in **aistudio → build → examples** as **instrumental.wav** and **door.wav**. Both are stereo at 44.1 kHz.
+Play each result in Media and export the WAV if you want to compare the clips outside Workbench. The reference runs produced stereo audio at 44.1 kHz.
 
 [Open Media](#screen-media)
 
@@ -265,7 +271,7 @@ For a reference, the verified piano and door examples are in **aistudio → buil
 
 #### Find an answer with a file and line number
 
-1. Open **Knowledge → Add folder…** and select **aistudio → docs**. Wait for the folder card to show its file count.
+1. Open **Knowledge → Add folder…** and select the **docs** folder inside your source checkout. Wait for the folder card to show its file count.
 2. In **Query**, type **Which image model was tested for changing the color of a cup?** To inspect matching passages yourself, choose the folder under **Source** and click **Search**.
 3. For a written answer, click **Ask with this source** on that folder’s card. Open **Runs → Outputs**. Check the cited file and line before using the answer. The compatibility report records cup edits with both FLUX 3 and FLUX.2.
 
@@ -407,7 +413,7 @@ Use **structured** when you want a text model to interpret the evidence and sele
 
 **I want to stop one job.** Open **Runs** and click **Stop** on its row. **Stop all** in the top bar also pauses new work. Click **Resume** when you are ready for queued work to start. A shared engine can take time to acknowledge cancellation.
 
-**My model or recipe is missing.** Reconnect **MARCO-4TB**. Open **Connections → Inspect runtimes**, then **Models → Refresh inventory**. Check that the recipe supports the operation you selected. For an LM Studio model, start its local server. Draw Things image generation can run independently. New model downloads are a separate action under **Models → Catalog**.
+**My model or recipe is missing.** Check that the folder where you saved the model is available. Open **Connections → Inspect runtimes**, then **Models → Refresh inventory**. Check that the recipe supports the operation you selected. For an LM Studio model, start its local server. Draw Things image generation can run independently. New model downloads are a separate action under **Models → Catalog**.
 
 **My chat is too long.** Start a **New chat** with a short summary and the next question, or use **Model & routing** to choose an eligible model with a larger loaded context.
 
@@ -454,7 +460,7 @@ The active data directory is shown under **Settings → Storage and privacy**. T
 
 ~~~sh
 node dist/cli.cjs restore "/path/to/dated-backup" "/path/to/restored-library"
-WB_DATA_DIR="/path/to/restored-library" "build/Local AI Workbench.app/Contents/MacOS/local-ai-workbench"
+WB_DATA_DIR="/path/to/restored-library" "$HOME/Applications/Local AI Workbench.app/Contents/MacOS/local-ai-workbench"
 ~~~
 
 3. **Move the active library.** Quit Workbench, leave **WB_DATA_DIR** unset and run **node dist/cli.cjs storage move "/path/to/new-library"** from the project directory. This makes a verified copy and changes the desktop's active location. The source remains available for recovery. Reconnect the destination volume before reopening the app.

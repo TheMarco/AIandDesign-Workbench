@@ -10,7 +10,7 @@ Build the Local AI Workbench described in `local_ai_workbench_design.md`. Read t
 
 A polished Mac application that makes my local AI collection useful as one coordinated system. It should discover installed models, decide which models or pipelines suit a task, run agents and decision workflows, manage memory and context, and explain its choices. It must also support image generation/editing, image understanding, transcription, speech synthesis, audio understanding, and compatible local music/sound-effect generation.
 
-The target is my M3 Max MacBook Pro with 128 GB unified memory. Discover the actual machine and installed versions rather than assuming remembered specifications are current.
+Target Apple silicon Macs and discover the installed RAM, architecture and runtimes during setup. The original reference system was an M3 Max MacBook Pro with 128 GB unified memory.
 
 LM Studio is useful and should be supported. The product must also work without it through direct local runtimes where appropriate.
 

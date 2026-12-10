@@ -72,4 +72,5 @@ def verify(bundle):
 
 
 if __name__ == '__main__':
-    verify(Path(sys.argv[1] if len(sys.argv) > 1 else 'build/Local AI Workbench.app'))
+    bundle = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / 'Applications/Local AI Workbench.app'
+    verify(bundle)

@@ -4,18 +4,18 @@ import path from 'node:path';
 import os from 'node:os';
 import {z} from 'zod';
 import {digest,Fault,Store} from '../storage';
-import {command} from '../core/scheduler';
+import {command,defaultHeadroom} from '../core/scheduler';
 import type {Model,Task} from '../contracts';
 import {drawModels} from './draw-things';
 import {nativeMedia} from './native-media';
 export const Settings=z.object({lmPort:z.number().int().min(1).max(65535),modelRoots:z.array(z.string().max(8192)).max(32),defaultModel:z.string().max(512),managedFraction:z.number().min(.1).max(.9),headroomGiB:z.number().min(1).max(64)}).strict();
 export type Settings=z.infer<typeof Settings>;
-export const defaults:Settings={lmPort:1234,modelRoots:[],defaultModel:'',managedFraction:.75,headroomGiB:8};
+export const defaults:Settings={lmPort:1234,modelRoots:[],defaultModel:'',managedFraction:.75,headroomGiB:defaultHeadroom(os.totalmem())};
 const home=os.homedir();
 export const resourceDir=()=>process.env.WB_RESOURCES||process.cwd();
 export function llamaBinary(){
  const pinned=path.join(home,'.cache/lm-studio/extensions/backends/llama.cpp-mac-arm64-apple-metal-advsimd-2.86.1/llama-server');
- return [pinned,'/opt/homebrew/bin/llama-server','/usr/local/bin/llama-server'].find(p=>existsSync(p));
+ return ['/opt/homebrew/bin/llama-server','/usr/local/bin/llama-server',pinned].find(p=>existsSync(p));
 }
 export const lms=()=>[path.join(home,'.cache/lm-studio/bin/lms'),path.join(home,'.lmstudio/bin/lms')].find(p=>existsSync(p));
 async function processInfo(pid:number,field:'start'|'path'){
@@ -73,8 +73,11 @@ function directModels(roots:string[]):ExtraModel[]{
  }
  for(const root of roots){if(existsSync(root))walk(realpathSync(root),0)}return out;
 }
+export function workerFamily(operation:string,recipe?:string){
+ return recipe==='audio.acestep-1.5'?'acestep':operation==='faster-whisper'?'transcribe':(operation==='chat'||operation==='candidate')?'mlx_text':operation.startsWith('image')?'image':'audio';
+}
 export function workerPython(operation:string,recipe?:string){
- const family=recipe==='audio.acestep-1.5'?'acestep':operation==='faster-whisper'?'transcribe':(operation==='chat'||operation==='candidate')?'mlx_text':operation.startsWith('image')?'image':'audio';
+ const family=workerFamily(operation,recipe);
  return path.join(process.env.WB_WORKER_ENVS||path.join(home,'Library/Application Support/Local AI Workbench/environments'),family,'bin/python');
 }
 export class Inventory{

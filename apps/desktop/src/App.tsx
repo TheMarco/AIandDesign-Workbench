@@ -35,6 +35,7 @@ import {
   UserGuide,
   type StudioScreen,
 } from './UserGuide';
+import { SetupPanel } from './SetupPanel';
 import { WorkbenchView } from './views/WorkbenchView';
 import { RunsView } from './views/RunsView';
 import { DecisionsView } from './views/DecisionsView';
@@ -187,6 +188,7 @@ const VIEW_META: Record<View, { title: string; subtitle: string }> = {
 function AppShell(): React.JSX.Element {
   const [view, setView] = useState<StudioScreen>('workbench');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [showSetup,setShowSetup]=useState(()=>localStorage.getItem('wb-setup-dismissed')!=='yes');
   const [queueOpen, setQueueOpen] = useState(false);
   const [guideTopic, setGuideTopic] = useState<string>(screenTopics.workbench);
   const [status, setStatus] = useState<Status | null>(null);
@@ -341,6 +343,9 @@ function AppShell(): React.JSX.Element {
                 <h1 className="wb-title">{VIEW_META[activeView].title}</h1>
                 <p className="wb-subtitle">{VIEW_META[activeView].subtitle}</p>
               </div>
+              {view==='workbench' && !guideOpen && !showSetup && (
+                <button type="button" className="wb-btn wb-btn-secondary wb-btn-sm" onClick={()=>setShowSetup(true)}>Set up Workbench</button>
+              )}
               {guideOpen ? (
                 <button
                   type="button"
@@ -377,6 +382,8 @@ function AppShell(): React.JSX.Element {
               hidden={guideOpen}
               style={guideOpen ? undefined : { display: 'flex', flexDirection: 'column', flex: 1 }}
             >
+              {view === 'workbench' && showSetup && !guideOpen && <SetupPanel onScreen={navigate} onTopic={id=>navigate('guide',id)}
+                onDismiss={()=>{localStorage.setItem('wb-setup-dismissed','yes');setShowSetup(false)}}/>}
               {view === 'workbench' && <WorkbenchView onJobsChanged={refreshStatus} />}
               {view === 'runs' && <RunsView waitingIds={status?.waitingIds} />}
               {view === 'decisions' && <DecisionsView />}

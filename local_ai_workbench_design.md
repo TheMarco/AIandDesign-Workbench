@@ -43,7 +43,7 @@
 
 ## 1. Purpose and explicit decisions
 
-Build a complete local AI workbench that turns Marco's collection of models into a useful, observable system. It discovers models, verifies capabilities, chooses suitable models for tasks, runs agents and decision workflows, manages resources, and explains what happened. It also supports image generation/editing, image understanding, speech recognition, speech synthesis, and audio workloads through appropriate local runtimes.
+Build a complete local AI workbench that turns a user's collection of models into a useful, observable system. It discovers models, verifies capabilities, chooses suitable models for tasks, runs agents and decision workflows, manages resources, and explains what happened. It also supports image generation/editing, image understanding, speech recognition, speech synthesis, and audio workloads through appropriate local runtimes.
 
 LM Studio is an important integration, not a mandatory foundation. Reuse it where it works well. Run models independently when a different implementation is required or a measured comparison justifies it.
 
@@ -92,7 +92,7 @@ The release does not require a video editor, a model-training platform, arbitrar
 
 ## 2. Evidence and verification policy
 
-Earlier conversational rankings, memory figures, and compatibility suggestions are not a sufficient engineering basis. This document replaces those assumptions with discovery, evidence labels, capability probes, and measurements on Marco's actual laptop.
+Earlier conversational rankings, memory figures, and compatibility suggestions are not a sufficient engineering basis. This document replaces those assumptions with discovery, evidence labels, capability probes, and measurements on each user's Mac.
 
 ### 2.1 Confirmed external facts
 
@@ -159,7 +159,7 @@ No single model is assumed to do all those tasks.
 
 ### 4.1 Target hardware
 
-Optimize for the M3 Max MacBook Pro with 128 GB unified memory and support external model storage. Detect actual memory, OS, architecture, disks, and runtime processes at setup instead of hardcoding remembered hardware. [U2]
+Use the M3 Max MacBook Pro with 128 GB unified memory as a reference configuration. Support both internal and removable model storage. Detect actual memory, OS, architecture, disks, and runtime processes at setup instead of hardcoding remembered hardware. [U2]
 
 Unified memory is shared. Model file size, process RSS, Metal allocation estimates, system memory pressure, and KV-cache use are different measurements. Do not add CPU RAM and GPU memory into a fictional separate total. [S19–S20]
 
@@ -1048,7 +1048,7 @@ Offline readiness includes voices, tokenizer files, phonemizers, VAE/vocoder, en
 
 ### 17.3 Existing models and external disks
 
-Import existing directories as read-only references. Do not reorganize LM Studio's internal store or databases. Support user-selected managed model storage on the external drive, using a recorded volume identity plus relative location so a temporary mount-name change can be repaired.
+Import existing directories as read-only references. Do not reorganize LM Studio's internal store or databases. Support user-selected managed model storage in the user’s home folder or another chosen location, using a recorded volume identity plus relative location so a temporary mount-name change can be repaired.
 
 Avoid hashing hundreds of gigabytes at every startup. Use known manifests, file size/mtime for change detection, and background full verification on import or explicit audit. Treat checksum verification and quick identity checks as different evidence.
 

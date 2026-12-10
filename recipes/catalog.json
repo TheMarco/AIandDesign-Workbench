@@ -220,7 +220,7 @@
       "operation": "audio.transcribe",
       "source": {
         "repo": "https://github.com/ml-explore/mlx-audio",
-        "weights": "mlx-community/whisper-large-v3-turbo",
+        "weights": "mlx-community/whisper-large-v3-turbo-asr-fp16",
         "revision": null
       },
       "license": "see upstream repo and checkpoint card (record at install)",

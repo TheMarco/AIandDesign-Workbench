@@ -9,7 +9,7 @@ import {randomUUID} from 'node:crypto';
 import {Store,Fault,digest,canonical} from '../storage';
 import {Task,type Job} from '../contracts';
 import {imageSize} from '../contracts/image-size';
-import {Scheduler,GiB,command,memory} from './scheduler';
+import {Scheduler,command,memory,stageEstimate} from './scheduler';
 import {Inventory,localFetch,processIdentity,type ExtraModel} from '../adapters/inventory';
 import {Execution,contextBound,type Message,type RuntimeContext} from '../adapters/execute';
 import {nativeExecute,speakable} from '../adapters/native-media';
@@ -120,7 +120,7 @@ export class Jobs{
   const caption=j.operation.startsWith('image.')&&t.operation==='chat';
   const context=caption?'prompt writer':m.name;
   this.store.change(j.id,'queued',(this.scheduler.paused?'Queue paused':'Waiting for a runtime slot')+' · '+context);
-  return this.scheduler.run(j.id,m.id,()=>Math.ceil(Math.max(256*2**20,m.bytes*.14,Math.min(m.context||8192,Buffer.byteLength(t.prompt)+2048)*128*1024)+(cold()?m.bytes*1.3:0)+(t.operation.startsWith('image')?4:1)*GiB),signal,async lease=>{
+  return this.scheduler.run(j.id,m.id,()=>stageEstimate(m.bytes,Math.min(m.context||8192,Buffer.byteLength(t.prompt)+2048),t.operation.startsWith('image'),cold()),signal,async lease=>{
    let pending='',last=0;const flush=()=>{if(pending){this.store.append(j.id,pending);pending='';last=Date.now()}};
    const ctx:RuntimeContext={signal,lease,phase:s=>{
     if(signal.aborted)return;

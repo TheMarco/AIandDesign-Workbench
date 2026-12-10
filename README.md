@@ -4,49 +4,60 @@ A macOS arm64 workspace for local chat, decisions, repository tasks, images and 
 
 Open **User guide** in the desktop sidebar or press **⌘K** and search for **manual**. The bundled guide covers LM Studio and standalone engines, coding and agent workflows, images, audio, decisions, and library recovery. Search by task or model, or use **Help for this screen** to consult a recipe while keeping the current form open.
 
-## Open on this Mac
+## Install from source on an Apple silicon Mac
 
-Open [Local AI Workbench](<build/Local AI Workbench.app>) on MARCO-4TB. Choose **Media → Create image** or **Edit image**. Auto selects FLUX 3 Image Klein distilled in Draw Things when the installed binding is available. Select an explicit recipe to use another engine. The captured image and edit are in [examples](build/examples). For the original Draw Things canvas, open [Draw Things](<build/runtimes/draw-things/Draw Things.app>). Its external model folder is already configured.
+You can try Workbench with the Mac's built-in voice before downloading a model. The source installer builds a private copy of the app in your home Applications folder. You can keep the checkout and all your models on the internal disk.
 
-The registration for this Mac points to physical files on the external drive. Keep that drive connected. macOS can ask for removable-volume access at first launch and microphone access on the first recording. To transcribe, hold **Media → Transcribe → Hold to talk**, speak and release. Review the draft before using it. Use **Connections** to inspect runtimes or register replacement paths.
-
-A session preserves completed turns and attachments. Open a turn to branch or read its committed text aloud. In **Knowledge**, add a specific project folder and optionally grant an exact check command. A coding task uses an isolated Git worktree, returns a patch and records effects. Review and apply the patch yourself to your working branch. Approved checks run project code under the current user account.
-
-## Rebuild
-
-Use macOS on Apple silicon, Xcode Command Line Tools, Node 22.23.4, pnpm 11.2.2 and the pinned Rust toolchain. From this directory run the following.
+1. Open **Apple menu → About This Mac**. Look for an Apple M-series chip. For the Homebrew setup below, use macOS 15 or newer. The app bundle targets macOS 13 or newer.
+2. Open **Terminal** and run `xcode-select --install`. Finish the macOS installation dialog before continuing. If Terminal says the tools are already installed, continue.
+3. Install [Homebrew](https://brew.sh/) if you don’t have it. Follow its “Next steps” in Terminal. The installer uses it for missing build tools. Allow several GB of free disk space for the checkout, dependencies and local build. Model storage is additional.
+4. In Terminal, run the following commands. The first build downloads pinned dependencies and compiles the desktop app. Keep Terminal open until it prints the installed path.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm check
-pnpm test
-pnpm desktop
+git clone https://github.com/TheMarco/AIandDesign-Workbench.git
+cd AIandDesign-Workbench
+bash scripts/setup-mac.sh
+open "$HOME/Applications/Local AI Workbench.app"
 ```
 
-The packaged lifecycle check runs in a temporary profile with `python3 tests/packaged_lifecycle.py "build/Local AI Workbench.app"`. It exercises drive rediscovery and sleep/wake admission.
+If you used **Code → Download ZIP**, unzip it, type `cd ` in Terminal, drag the extracted folder into the window, and press Return. Then run the last two commands above. To inspect missing prerequisites, run `bash scripts/setup-mac.sh --check`. For a build that stays inside your checkout, run `bash scripts/setup-mac.sh --build-only`. The installer pins Node, pnpm and Rust and checks that the SQLite native module loads.
 
-The bundle appears in `apps/desktop/src-tauri/target/release/bundle/macos/`. The copy under `build/` has a local ad-hoc signature. For local development, `pnpm dev` opens the service on a random loopback port and serves the Vite build. The browser’s session token comes from the development profile's private `connection.json`. The native app handles authentication automatically. Set `WB_DATA_DIR` to a separate directory for development.
+**First result.** Open **Media → Speak**, enter a sentence, leave **Voice** blank and click **Synthesize**. Play the WAV in Media. **Workbench → Set up Workbench** shows your installed memory, currently available memory, model budget and download folder. You can reopen it after dismissal. Open **User guide** for the longer walkthroughs.
 
-## Install local runtimes and models
+## Choose how to run chat
 
-The packaged app includes Node, the coordinator, the SQLite native module, workers and recipe manifests. LM Studio is optional. Direct GGUF requires a supported local llama-server. Add a specific GGUF or MLX model directory in **Settings**. Installed macOS voices provide speech synthesis. Local faster-whisper models require a complete CTranslate2 snapshot and the transcription environment.
+| If you want to… | What to do |
+| --- | --- |
+| Use LM Studio, including models you already downloaded | Open [LM Studio](https://lmstudio.ai/). In **Discover**, choose an Instruct GGUF sized for your Mac and download one quantization. Qwen2.5 1.5B Instruct Q4_K_M is a small starting point. Load it, open **Developer**, and start the local server on port **1234**. In Workbench click **Connections → Inspect runtimes**. Its **Models** entry should list **LM Studio** and **chat**. If the server uses authentication, configure the token under **Connections → LM Studio token**. [Model downloads](https://lmstudio.ai/docs/app/basics/download-model) · [Server setup](https://lmstudio.ai/docs/developer/core/server) |
+| Run chat directly on the Mac | In Terminal run `brew install llama.cpp`. In Workbench open **Models → Catalog → Qwen2.5 1.5B Instruct · starter chat → Download…**. Review the size and destination, then click **Start download**. Under **Downloads**, click **Use as GGUF** when complete. This uses the standalone llama.cpp server. [llama.cpp Homebrew package](https://formulae.brew.sh/formula/llama.cpp) |
+| Bring an existing GGUF or MLX text model | For GGUF install llama.cpp. For MLX install the **mlx_text** worker described below. In **Settings → Model roots**, add the specific folder containing the complete model, save, and use **Models → Refresh inventory**. Leave LM Studio-managed files where LM Studio put them. |
 
-Optional Python workers use separate Python 3.11 environments. Install only the families needed.
+**Check your first reply.** In **Workbench → New chat**, choose **Chat**, enter **What is two plus three? Reply with the number only.** Under **Model & routing**, pin your model, click **Preview route**, then **Submit**. The result in **Runs** identifies the model. A small chat model is a convenient first test. Coding, vision and tool use need a model with the corresponding capabilities.
 
-```sh
-sh scripts/worker-env.sh mlx_text
-sh scripts/worker-env.sh transcribe
-sh scripts/worker-env.sh image
-sh scripts/worker-env.sh audio
-```
+## Choose models for images and audio
 
-For the optional ACE-Step adapter, use `sh scripts/worker-env.sh acestep` and supply the complete local pipeline. Environment locks are in [environments](environments). **Connections → Install recipe** registers a complete local directory. The explicit catalog installer checks publisher revisions and component hashes. Downloading and inference are separate actions.
+Install only the families you plan to use. For Python recipes, run `brew install uv` once. From your checkout run `sh scripts/worker-env.sh FAMILY`, replacing `FAMILY` with the worker below. This creates a separate locked Python 3.11 environment. Then open **Models → Catalog**, review the fit and license, download the matching model, and click **Use recipe** under **Downloads**. If you installed the worker after opening Models, click **Refresh catalog**. For a compatible pipeline already on disk use **Connections → Install recipe → Register folder**.
 
-For Draw Things, install the [official desktop release](https://drawthings.ai/downloads/) and the native CLI identified by [the pinned manifest](recipes/draw-things.json). The model, encoder and VAE total 10,483,296,256 bytes. In Draw Things, set the external model folder in the model manager, then select **FLUX.3 [klein] 5.6B**. In Workbench, **Connections → Draw Things** accepts the CLI file and the same model folder. Registration streams and verifies the three checksums. Runtime invocations specify offline mode, disable missing-component downloads and use local reference files.
+| Task | Model or engine | Approximate download | Worker |
+| --- | --- | ---: | --- |
+| Speak a sentence | macOS system voice | Included with macOS | Built in |
+| Chat without LM Studio | Qwen2.5 1.5B Instruct Q4_K_M | 1.12 GB | llama.cpp |
+| Create and edit images | FLUX.2 Klein 4B | 15.98 GB | `image` |
+| Transcribe speech | MLX Whisper large-v3-turbo | 1.62 GB | `audio` |
+| Answer a question about a recording | Qwen2-Audio 7B 4-bit | 6.57 GB | `audio` |
+| Generate music or sound effects | Stable Audio 3 Small MLX, separate music and SFX downloads | 3.49 GB each | `audio` |
 
-Use 16 steps, guidance 1 and shift 16 for the installed distilled checkpoint. Workbench writes the submitted caption, actual caption, seed, dimensions, steps, runtime fingerprint and reference hashes into each output manifest. The [publisher model card and license](https://huggingface.co/black-forest-labs/flux-3-image-klein) cover the weights.
+Other catalog entries list their supported operations. Listings marked **Manual runtime setup** supply files and require a separately compatible binding. For faster-whisper (CTranslate2) use the **transcribe** worker, and for ACE-Step use **acestep** with a complete local pipeline. See the [worker locks](environments) and [built-in guide source](docs/user-guide.md).
 
-To re-register the pipelines in the included external library against an open app, run `node scripts/register-installed.mjs`. Optional arguments are additional local model directories. The script verifies existing files and never downloads them.
+**Draw Things.** Install the official app and the native CLI release specified in the manifest. In Draw Things' model manager, choose a model folder on your Mac and download **FLUX.3 [klein] 5.6B** with its encoder and VAE (10.48 GB combined). Open **Connections → Draw Things** in Workbench, choose the native CLI executable and that model directory, then save. Workbench verifies the pinned components. Select the binding under **Media → Create image** or **Edit image**. Caption expansion optionally uses a local text model. [Draw Things downloads](https://drawthings.ai/downloads/) · [Exact CLI and component manifest](recipes/draw-things.json)
+
+## Memory, downloads and disk locations
+
+**Models → Catalog** shows the size on disk, estimated working memory and the budget on this particular Mac. New profiles allocate up to 75% of installed memory to Workbench, reserving roughly one eighth for the system (1–8 GiB). A catalog download over budget is blocked before transfer. Closing another app can help a temporarily busy Mac. It cannot change the installed-memory limit. An adapter that needs separate base weights is marked **Fit unknown**. Context length, resolution and other running models affect actual usage. Downloads performed in LM Studio or Draw Things use those apps’ own controls.
+
+The default model folder is `~/Models/AIandDesign-Workbench`. **Download… → Choose folder…** lets you pick another existing directory, including a removable disk if you want one. **Downloads** shows progress, errors, cancellation and retry. Retry into the same folder to reuse partial data. A complete download is checked against the pinned publisher revision and file hashes. Inference and registration use the files on your Mac.
+
+To update a clean Git checkout, quit Workbench, run `git pull --ff-only` in the checkout, then rerun `bash scripts/setup-mac.sh`. Models and the data library live outside the checkout. For development use `pnpm check`, `pnpm test` and `pnpm dev`. Set `WB_DATA_DIR` to an independent folder for development. The packaged lifecycle check accepts the path to your locally built app.
 
 ## Storage and recovery
 

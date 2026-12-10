@@ -6,6 +6,17 @@ import {Fault,Store} from '../storage';
 export const command=promisify(execFile);
 export const GiB=2**30;
 export type Snapshot={total:number;available:number;pressure:string;swap:number|null};
+export type MemoryPolicy={managedFraction:number;headroomGiB:number};
+export function defaultHeadroom(totalBytes:number){
+  return Math.max(1,Math.min(8,Math.round(totalBytes/GiB/8)));
+}
+export function memoryBudget(totalBytes:number,policy:MemoryPolicy){
+  return Math.max(0,Math.floor(Math.min(totalBytes*policy.managedFraction,totalBytes-policy.headroomGiB*GiB)));
+}
+export function stageEstimate(bytes:number,contextTokens:number,image:boolean,cold:boolean){
+  const working=Math.max(256*2**20,bytes*.14,contextTokens*128*1024);
+  return Math.ceil(working+(cold?bytes*1.3:0)+(image?4:1)*GiB);
+}
 export type Claim={peak:number;observed:number};
 export function fits(s:Snapshot,claims:Claim[],resident:number,increment:number,fraction:number,headroom:number){
   if(!Number.isFinite(increment)||increment<=0||['Critical','Swap growing'].includes(s.pressure))return false;
@@ -48,6 +59,8 @@ export class Scheduler{
         this.busy=true;
         try{
           this.snapshot=await memory();signal.throwIfAborted();const size=peak();const cfg=this.settings();
+          if(size>memoryBudget(this.snapshot.total,cfg))throw new Fault('MODEL_TOO_LARGE',
+            'This stage needs an estimated '+(size/GiB).toFixed(1)+' GiB and the Workbench budget is '+(memoryBudget(this.snapshot.total,cfg)/GiB).toFixed(1)+' GiB. Choose a smaller model or review the memory settings.');
           const claims=this.store.db.prepare('SELECT peak,observed FROM reservations').all() as Claim[];
           if(this.snapshot.swap!==null && this.lastSwap!==null && this.snapshot.swap-this.lastSwap>256*2**20)this.snapshot.pressure='Swap growing';
           this.lastSwap=this.snapshot.swap;

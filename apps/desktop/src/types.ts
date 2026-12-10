@@ -127,30 +127,45 @@ export interface Settings {
   headroomGiB: number;
 }
 
+export interface CatalogFit {
+  status: 'fits' | 'too-large' | 'unknown';
+  estimatedBytes: number | null;
+  totalBytes: number;
+  budgetBytes: number;
+  availableBytes: number;
+  currentlyLimited: boolean;
+}
+
+export interface CatalogRecipe {
+  id: string;
+  name: string;
+  worker: string;
+  workerReady: boolean;
+}
+
 export interface CatalogEntry {
   repo: string;
   revision: string;
   gated: boolean;
-  license: string;
+  license: string | null;
   bytes: number;
-  components: unknown;
+  components: number;
+  name: string;
+  purpose: string;
+  fit: CatalogFit;
+  recipes: CatalogRecipe[];
+  directGGUF: boolean;
+  modelDirectory: string;
 }
 
 export interface CatalogDownload {
   id: string;
-  state: string;
-  bytes?: number;
-  file?: string;
-  error?: string | null;
-}
-
-export interface DownloadTrack {
   repo: string;
-  id: string;
-  state: string;
-  bytes?: number;
-  file?: string | null;
-  error?: string | null;
+  state: 'downloading' | 'complete' | 'cancelled' | 'failed';
+  bytes: number;
+  file: string;
+  path: string;
+  error: string;
 }
 
 export interface RoutePreview {
@@ -197,7 +212,7 @@ export function task(
 export function fmtBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '—';
   if (n < 1024) return `${n} B`;
-  const u = ['KB', 'MB', 'GB', 'TB'];
+  const u = ['KiB', 'MiB', 'GiB', 'TiB'];
   let v = n / 1024;
   let i = 0;
   while (v >= 1024 && i < u.length - 1) {
