@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+build/
+.worktrees/
+.run/
+.pnpm-store/
+__pycache__/
+.DS_Store
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/resources/
