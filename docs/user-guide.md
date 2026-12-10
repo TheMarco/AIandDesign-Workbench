@@ -1,0 +1,482 @@
+# Local AI Workbench user guide
+
+## Start here
+
+### Get your first local reply
+
+Open **Local AI Workbench.app** in **MARCO-4TB → aistudio → build**. Keep the drive connected. You can read this guide before configuring a model. Use the sidebar or **⌘K → User guide** to come back. **Help for this screen** opens a relevant recipe and keeps your current form available.
+
+1. Open **Workbench**. Choose **New chat**, set **Operation** to **Chat**, and leave **Profile** on **Auto**.
+2. In **Task**, enter **Turn these notes into a packing checklist: ceramic cup, tissue paper, shipping label.** Expand **Model & routing** and click **Preview route**. Read the selected model and the reason.
+3. Click **Submit**. Read **Latest run**, then ask **Add a step for checking the address** in the same session. Both messages should contribute to the revised checklist.
+4. Open **Runs** to find the finished job later. **Workbench → Sessions** reopens the conversation. If the preview found no model, follow [Connect LM Studio for chat](#connect-lm-studio-for-chat) or [Run text models without LM Studio](#run-text-models-without-lm-studio).
+
+A **model** is the set of learned weights on disk. A **runtime** is the program that executes those weights. A **loaded instance** occupies memory and can answer requests. Workbench chooses a compatible instance or starts a supported worker, puts your task in a queue, and saves the result. For a picture or audio clip, the saved file is called an **asset**. A run records how it was produced.
+
+[Open Workbench](#screen-workbench)
+
+### Which tasks need LM Studio?
+
+Use this map when deciding what to open. **Models → Operations** and **Connections → Recipes** show what the current installation can actually run. The Mac examples here come from the M3 Max installation on December 10, 2026.
+
+| What you want to do | Where to start | What runs it |
+| --- | --- | --- |
+| Chat or summarize | Workbench → Chat | LM Studio, direct GGUF with llama.cpp, or a compatible MLX text worker. |
+| Answer from documents or change code | Knowledge or Workbench → Code | Grounded answers need structured output. Code runs need tool calls or structured actions. Use a capable local LM Studio model or a compatible direct llama.cpp model. Plain text generation alone is insufficient. |
+| Describe a photo or read visible text | Workbench → Vision | A model advertising vision. The verified photo reader on this Mac used LM Studio. |
+| Generate or edit an image | Media → Create image or Edit image | Draw Things runs FLUX 3 Image Klein distilled. MFLUX is another local recipe. The ComfyUI binding supports a fixed SDXL generation graph. Image inference runs independently of LM Studio. Optional caption expansion uses a local chat model. |
+| Transcribe, listen to a clip, speak, or compose music | Media | Faster-whisper or a configured whisper.cpp for transcription, Qwen2-Audio for waveform questions, a macOS voice for speech, and separate Stable Audio music and SFX pipelines. These run without the LM Studio server. |
+| Search project files or apply a literal decision rule | Knowledge → Search or Decisions → rules | The local index or a text comparison. Neither operation needs model weights. Asking for a written answer adds a chat-model step. |
+| Score or select a label | Decisions | Structured uses a compatible text backend, candidate uses a scoring-capable worker such as MLX, and native needs a compatible LM Studio System One model. |
+| Run the Workbench-managed Codex client | Connections → Local Codex client | The Codex CLI and an already loaded local LM Studio text instance with at least 16,384 tokens of actual context. |
+| Chain steps or compare models | Workflows or Evaluations | Each stage uses its own compatible runtime. For example, a recording can go from Whisper to local chat to macOS speech. |
+
+**Offline use.** Inference uses files on this Mac or the connected drive. Installing a missing runtime or downloading a catalog model is a separate action that may require internet access. A remote model listed by LM Studio is ineligible for Workbench local inference.
+
+[Open Models](#screen-models) · [Open Connections](#screen-connections)
+
+## LM Studio and other runtimes
+
+### Connect LM Studio for chat
+
+Use this recipe to make a conversation run on a particular LM Studio model. You need the LM Studio desktop app, its local **lms** CLI and at least one text model downloaded to this Mac. If you already chat in LM Studio, use that model for the first run.
+
+1. Open **LM Studio → Developer** and turn on **Start server**. Use the local listener. The default Workbench address is **127.0.0.1** on port **1234**. If you use another port, enter the number in **Workbench sidebar → Settings → LM Studio port → Save settings**. A remote server or a proxy listening on that port cannot establish local model ownership.
+2. In LM Studio, load the text model you want to try. If you prefer Terminal, **lms ls** lists downloaded models, **lms load** lets you pick one, and **lms ps** lists loaded instances. Workbench can also load an eligible installed variant for ordinary chat.
+3. If LM Studio requires authentication, use **LM Studio → Developer → Server Settings → Manage Tokens** to create a local API token with the permissions for the operations you need. In the desktop Workbench, open **Connections → LM Studio token → Configure Keychain token** and enter it in the native prompt.
+4. Click **Connections → Inspect runtimes**, then open **Models**. Find the row with runtime **LM Studio**, state **Available** and operation **chat**. Click its name to see the exact ID, path, context and instances. **Available (0 loaded)** means the weights were discovered on disk.
+5. Open **Workbench → New chat → Chat**. Enter **Reply with one word for the color of a clear daytime sky.** Under **Model & routing → Pin model**, select that variant. Click **Preview route**, then **Submit**. Check the model in **Runs** beside the completed answer.
+
+**Troubleshooting.** If no LM Studio rows appear, check the Developer server, port, authentication and that the local lms CLI can list the downloaded model. Workbench compares the local listener and the CLI's on-device inventory. If you see multiple quantizations, match the model ID and the selected variant in LM Studio. If chat works but Vision is unavailable, inspect the row for the **vision** operation.
+
+Official references cover the [local server](https://lmstudio.ai/docs/developer/core/server), [API tokens](https://lmstudio.ai/docs/developer/core/authentication) and [model loading](https://lmstudio.ai/docs/cli/local-models/load).
+
+[Open Connections](#screen-connections) · [Open Settings](#screen-settings) · [Open Models](#screen-models)
+
+### Choose a model and fit the context
+
+Use this when Auto chooses a different model than you expected, a long conversation fails, or the Codex model picker is empty.
+
+1. Open **Models → Refresh inventory**. Find the model by **Runtime**, **Format** and **Operations**. Expand its name. **Context** is the model's advertised capacity. Under **Instances**, **ctx** is the context actually allocated for a loaded instance. A long prompt, attachments, tool descriptions and the reply all need room.
+2. In **Workbench**, enter the actual task and choose **Preview route**. Auto considers session continuity, an eligible preferred model, local comparison results, resident models and cold-load size. A route reason saying quality has not been evaluated means Workbench has no measurement for this choice.
+3. Use **Pin model** for one task. Use **Evaluations → Routing evidence → Use for chat** for a preference based on comparisons. **Settings → Default model** accepts the exact ID from Models. Leave it empty to allow automatic routing without a configured default.
+4. If a session exceeds the window, begin a new chat with a short summary and the next question, or load a model with a larger context in LM Studio. With its CLI, use **lms load MODEL_KEY --context-length 16384**, replacing **MODEL_KEY** with the key from **lms ls**. Refresh Workbench and check the loaded **ctx**. Larger contexts reserve more memory.
+
+**Shared models.** A model you loaded in LM Studio is externally owned. Stopping a Workbench request can take time while the shared stream finishes. Use LM Studio's model controls when you want to unload your own instance. For Codex, verify the actual loaded context before you select **Run via Codex**.
+
+[Open Models](#screen-models) · [Open Workbench](#screen-workbench)
+
+### Use LM Studio on its own or share it with Workbench
+
+**To talk to one model in LM Studio**, open its Chat screen, choose a downloaded model in the model picker and send **Give me three names for a blue ceramic glaze.** You can read and continue that conversation in LM Studio. Only turn on its local server when another application needs API access.
+
+**To use the same model with this suite**, start LM Studio's local server and leave the instance loaded. In Workbench, follow [Connect LM Studio for chat](#connect-lm-studio-for-chat) and pin the matching variant. Start a fresh prompt or paste the context you want to carry across. The apps can share a loaded model, while each keeps its own chat history. Workbench adds source indexing, repository worktrees, approvals for project checks, workflow stages, job history and its media library.
+
+**To keep working after stopping the LM Studio server**, first finish requests that depend on its instance. Start a fresh Workbench chat and pin an available **llama.cpp** or **MLX** text binding. For local image edits choose **Draw Things** and turn off caption expansion if you want only the image engine involved. Transcription, macOS speech, local file search and literal rules can also operate independently. The Workbench-launched Codex client specifically requires the running LM Studio server.
+
+**To diagnose different answers from the two apps**, compare the exact variant, loaded context, conversation history, prompt and attachments. A system instruction, enabled Workbench memory fact or earlier turn can change the result even when both apps use the same weights.
+
+[Open Workbench](#screen-workbench) · [Open Models](#screen-models)
+
+### Search the internet with a local model
+
+**Where this works:** standalone LM Studio Chat, using a tool-capable local model and a search integration. The model still generates its answer on your Mac. The search provider receives the query the model constructs, which may include words from your conversation.
+
+1. For a setup without an API key, open the community **greggg/web-search** plugin page in your browser and choose **Run in LM Studio**. Open its publisher page to review what it does. Its default backend is DuckDuckGo. [Plugin and setup instructions](https://lmstudio.ai/greggg/web-search/files/README.md)
+2. In **LM Studio**, start a fresh chat with a tool-capable local model. Open the **tools** control beside the chat input and enable **web-search** for this conversation. Use **DuckDuckGo** for the backend.
+3. Ask **Use search_web to find the latest official LM Studio release notes. Return the title, date if shown, and source URL. Say if the search failed.** If a tool confirmation appears, review the proposed query before allowing it.
+4. Look for a **search_web** call and its returned result list. Open the official source and verify the date yourself. The tool returns links and snippets. If it is rate-limited or returns no relevant result, the model lacks fresh evidence for that answer. Disable the tool in the chat when you finish.
+
+**Inside Workbench**, Chat and Code have no internet-search tool, the local Codex profile disables web search, and Knowledge searches the folders you add. Enabling a tool in LM Studio Chat does not expose it to those Workbench operations. To use a web source in Workbench today, copy the relevant text, URL and retrieval date into **Chat**. For reuse, save them in a local Markdown file, add its folder in **Knowledge**, and ask with that source. The saved source is a snapshot you can revisit and update.
+
+LM Studio also supports MCP search providers. Its tool confirmation lets you inspect the arguments to a tool call. [LM Studio's MCP and tool confirmation guide](https://lmstudio.ai/blog/lmstudio-v0.3.17)
+
+[Open Workbench](#screen-workbench) · [Open Knowledge](#screen-knowledge)
+
+### Run text models without LM Studio
+
+Use this path if you want to work from your own GGUF or MLX model files. The supported local llama-server can run GGUF while the LM Studio server is stopped. MLX uses a separate Python worker and a complete local model directory.
+
+1. Locate a complete GGUF file and all its shards, or an MLX text model directory with its configuration, tokenizer and weights. In **Settings → Model roots (one per line)**, add the absolute directory on its own line. Keep other roots you use. Click **Save settings**.
+2. Open **Models → Refresh inventory**. For GGUF look for runtime **llama.cpp**. For MLX look for **MLX** and operation **chat**. An unavailable row gives a reason, for example a missing shard or missing executable. This build looks for a supported llama-server in the configured build's LM Studio backend location or the standard Homebrew/local bin locations. The MLX text worker uses the project's **mlx_text** environment.
+3. In a **New chat**, pin the direct model. Ask **What is two plus three? Reply with the number only.** Check the preview, submit and verify **5** plus the expected runtime/model identity in the route and run. The first cold load can take longer.
+4. For an apples-to-apples comparison, use the same prompt and expected answer in **Evaluations**. On this Mac, the direct Qwen2.5 3B GGUF and Qwen3.5 0.8B MLX both passed this arithmetic check. Choose a representative task from your own work before making a preference permanent.
+
+If the model is absent, confirm the drive is mounted, the path points to the actual model directory, and the runtime is installed. From the project directory, **sh scripts/worker-env.sh mlx_text** installs the optional MLX text environment when needed. Model downloads and environment installation are separate from running an existing model.
+
+[Open Settings](#screen-settings) · [Open Models](#screen-models)
+
+### Install or reconnect a media engine
+
+Use **Connections → Inspect runtimes** first and read the reason beside the recipe you need. A **recipe** on this screen is a model/runtime configuration. The how-to recipes in this guide explain what to do with it.
+
+1. **For an existing installation**, connect MARCO-4TB before opening the app. Under **Local runtime bindings → Draw Things**, enter the native CLI executable and the directory containing the distilled model, encoder and VAE. Choose **Save Draw Things**. Workbench validates the pinned components. The separate Draw Things canvas can share the model directory.
+2. **For a Python pipeline**, use **Connections → Install recipe → Recipe id**. Enter the matching identifier, for example **audio.qwen2-audio-7b**, **audio.stable-audio-music**, or **audio.stable-audio-sfx**. Choose **Pick folder…**, select its complete directory, then **Register folder**. Each family also needs its worker environment. From the project directory, use **sh scripts/worker-env.sh image**, replacing the last argument with **audio**, **transcribe**, or **acestep** for those families. ACE-Step requires its own complete pipeline.
+3. **For a different local engine**, the **ComfyUI** binding takes its directory and a supported SDXL checkpoint. The **whisper.cpp** binding takes an executable and its matching model file. Save the binding, inspect again, and look for the operation you intend to use.
+4. **For missing weights**, open **Models → Catalog**, inspect the listed revision, size and license, then choose **Download…** and a destination with enough free space. Follow progress under **Downloads**. After completion, inspect **Connections → Recipes** and register the downloaded pipeline if needed.
+5. Try one small output in **Media**. Select the recipe explicitly for this check. In **History**, open the result metadata and confirm the model, dimensions or duration, then export the file.
+
+[Open Connections](#screen-connections) · [Open Media](#screen-media)
+
+## Images, voice and music
+
+### Make a second colorway
+
+**You’ll need** the green cup in your Media history, or a PNG or JPEG of your own product. **You’ll get** a second image with a new finish, alongside the original.
+
+![Original green cup](guide-images/flux3-original.png) ![Blue glaze after editing](guide-images/flux3-edit.png)
+
+#### Try one edit
+
+1. Click **Media** in the sidebar, then the **Edit image** tab. Under **Source image asset**, select **Green ceramic cup.png**. For your own photo, click **Upload image** and choose a PNG or JPEG.
+2. In **Edit instruction**, type **Change the green glaze to blue. Keep the handle, framing, and lighting the same.** Leave **Recipe** on **Auto**. Turn off **Use a local language model to rewrite the edit instruction before FLUX renders** to send your exact words.
+3. Click the **Edit image** button below the recipe. When it finishes, look in **History** for **FLUX 3 edit.png**. The original stays in the gallery. Click **Export** beneath the version you want to keep as a separate file.
+
+If the sample is missing from History, click **Upload image** and choose **aistudio → build → examples → flux3-original.png**.
+
+The images above are an actual before-and-after pair from this Mac. Your edit can vary. **Runs** shows whether a submission is waiting, rendering, or finished.
+
+[Open Media](#screen-media)
+
+### Use a generated image as a reference in Blender
+
+1. In **Media → Create image**, describe the reference you want, such as **Front view of a glazed ceramic cup, neutral light, plain background**. Click **Generate**. You can also start with an earlier image in **Runs → Outputs**.
+2. Under the image in the desktop app, click **Open in Blender**. Workbench starts a new Blender scene with the PNG or JPEG selected as a front-facing image reference. Press **Numpad 1** for the front view if you change the viewport.
+3. Model against the silhouette, then choose **File → Save As** in Blender to keep the scene. The reference image is packed into the saved file.
+4. To use it as a surface texture in an existing scene, choose **Export** in Workbench. In Blender’s **Shader Editor**, add an **Image Texture** node, open the exported file, and connect **Color** to the material’s **Base Color**.
+
+The desktop handoff uses Blender installed in Applications. In a browser, export the image and use **Add → Image → Reference** in Blender.
+
+[Open Media](#screen-media) · [Open Runs](#screen-runs)
+
+### Generate a product photo
+
+In **Media → Create image**, describe what someone would see in a photograph. For a first run, try the prompt and settings from the original cup.
+
+> A green ceramic coffee cup seen straight on, on a white table against a soft grey studio backdrop.
+
+1. Paste that sentence into **Prompt**. Leave **Recipe** on **Auto**. To explicitly choose the installed model, select **FLUX 3 Image Klein · Draw Things**.
+2. Set **Width** and **Height** to **512**, **Seed** to **113**, and leave **Steps** empty. Turn off **Use a local language model to rewrite the prompt before FLUX renders** for this example.
+3. Click **Generate** once. When the run finishes, look in the **History** panel on the right. Under the image, **Result metadata** shows the caption that actually ran, seed, dimensions, step count, and model. **Export** saves a copy.
+
+#### What to change next
+
+**Prompt.** Name the subject, viewpoint, background, and lighting. To change one detail of an image you like, use that image as a source in **Edit image**.
+
+**Seed.** Leave it empty for a new variation. Keep the same seed, dimensions, model, and steps when comparing two prompts so fewer things change at once.
+
+**Size and steps.** The Create image form starts at 1024 × 1024. Use 512 × 512 for the worked example. Workbench rounds each dimension to the nearest size the recipe supports, from 128 to 1536 pixels. Draw Things uses multiples of 64, so entering 1024 × 720 produces 1024 × 704. The form shows the adjusted size before generation. A blank step count uses this model’s 16-step recipe, with guidance 1 and shift 16.
+
+**Caption expansion.** When enabled, Workbench can ask a local text model to rewrite your description before drawing. Turn it off for exact wording or to skip that extra task.
+
+**The standalone canvas.** In Finder, open **aistudio → build → runtimes → draw-things → Draw Things.app**. This installation uses the same weights and calls the model **FLUX.3 [klein] 5.6B**. To continue a Workbench image in another app, export the PNG first.
+
+[Open Media](#screen-media)
+
+### Write captions for a product photo
+
+**You’ll need** a product image. **You’ll get** a factual description and three caption options you can copy into a listing.
+
+1. In **Workbench**, click **New chat**. Set **Operation** to **Vision**. Under **Image asset**, select **FLUX 3 edit.png** from the cup exercise or click **Upload image**.
+2. Enter the prompt below in **Task**, leave **Profile** on **Auto**, and click **Submit**. The vision model receives the picture and the question together.
+
+> Describe the cup’s visible color, finish, and background in one sentence. Then write three product captions of ten words or fewer. Use only details you can see.
+
+3. Compare the answer with the picture. For the edited sample the glaze should be blue. Check each caption for invented claims about size, materials, or how the cup was made. Click **Copy** when the wording is ready.
+4. To revise the tone, stay in the same session, switch **Operation** to **Chat**, and ask **Make the second caption warmer. Keep it under eight words.**
+
+#### Have a conversation
+
+1. Open **Workbench** in the sidebar. Leave **Operation** on **Chat** and **Profile** on **Auto**. Enter a request in **Task**, such as **Turn these notes into a checklist: pack the cup, print the label, and book a pickup.**
+2. Click **Submit** or press **Command+Return** in the Task box. The reply appears in **Latest run**. Ask a follow-up in the same session, or choose **New chat** for a fresh conversation.
+3. Reopen a conversation under **Sessions**. On a completed turn, **Branch** starts another conversation from that point. **Read aloud** plays a finished chat or vision reply.
+
+To see why a model will be used, enter the task, expand **Model & routing**, and click **Preview route**. **Pin model** lets you choose an installed model that supports the operation.
+
+[Open Workbench](#screen-workbench)
+
+### Turn a recording into a spoken recap
+
+**You’ll need** a saved recording, such as a short WAV voice memo. **You’ll get** a transcript, a short recap, and a WAV of that recap read aloud.
+
+1. Open **Media → Transcribe → Upload audio** and choose the memo. Uploading adds it to the local library. To review the words first, click **Transcribe**. The transcript appears below the button and in **Runs → Outputs**.
+2. Open **Workflows**. In **Goal**, enter **Make a spoken recap of my voice memo**. Set the first step’s **Operation** to **audio.transcribe**. Select your recording under **Audio asset**.
+3. Click **+ Text**. Keep its operation on **chat** and enter the instruction below. This step receives the transcript from the first step.
+
+> Summarize this memo in two sentences for someone who missed it. Include any action and due date that the speaker actually mentioned. Use plain sentences suitable for reading aloud.
+
+4. Click **+ Text** again and change this third step’s **Operation** to **audio.synthesize**. Click **Run workflow**. Open **Runs → Result metadata** on the workflow to inspect the transcription and recap. In **Media**, play or export the new WAV under **History**.
+
+#### Dictate a quick thought
+
+For a short thought you want to edit immediately, open **Media → Transcribe**, hold **Hold to talk**, speak, then release. Allow microphone access if macOS asks. Correct the words in **Transcript draft**, then copy them into a chat or document before leaving the tab. The raw microphone capture is temporary. Use a saved recording for the workflow above.
+
+#### Ask a question about the sound
+
+In **Media → Understand audio**, select the clip, enter **What words are spoken in this recording?**, and click **Analyze audio**. The installed Qwen2-Audio model listens to the waveform. Read its answer in **Runs → Outputs**.
+
+[Open Media](#screen-media)
+
+### Make a soundtrack for a short video
+
+**You’ll need** a description of the scene and a line of narration. **You’ll get** separate audio files to arrange and mix in your video editor. Try a three-second piano intro, a door closing, and a spoken line.
+
+#### 1. Make the music cue
+
+Open **Media → Generate audio**. Select **Music**, leave **Recipe** on **Auto**, enter the prompt below, and set **Duration (seconds)** to **3**. Click **Generate audio**.
+
+> Slow instrumental piano with a quiet bass line.
+
+#### 2. Make a single sound effect
+
+On the same screen select **Sound effect**. Set **Duration (seconds)** to **2**, enter the prompt below, and click **Generate audio**. The Mac queues the second request if it is still making the piano cue.
+
+> A single wooden door gently closing in a quiet room.
+
+#### 3. Make the voiceover
+
+Open **Media → Speak**. In **Text to speak**, enter **Come in. The coffee is ready.** Leave **Voice** blank for the default or enter an installed macOS voice name. Click **Synthesize**.
+
+#### 4. Listen and export
+
+Open **Runs** to see when each job finishes. Return to **Media** and play each file in **History**. Use **Export** under each clip. If the music masks the voice or the door lands too early, adjust their levels or timing in your editor.
+
+For a reference, the verified piano and door examples are in **aistudio → build → examples** as **instrumental.wav** and **door.wav**. Both are stereo at 44.1 kHz.
+
+[Open Media](#screen-media)
+
+## Coding and agents
+
+### Choose a coding or agent mode
+
+**For advice on a snippet**, paste it into **Workbench → Chat** and ask for a review. Include the language, expected behavior and smallest input that demonstrates the issue. The answer is text you can discuss and branch.
+
+**For a question about an existing project**, add its folder in **Knowledge**. Search by a function name, error string or configuration key. **Ask with this source** writes an answer grounded in matching indexed passages. Open the cited file and line to check it. Folder search works locally even with the model server stopped.
+
+**For an actual change across files**, use **Workbench → Code** with a Git repository selected. The agent can list, search, read and write files in a separate checkout and run the checks you approved. The returned worktree and check results are where you verify what happened. Start with [Implement a feature across files](#implement-a-feature-across-files).
+
+**For a local assistant that calls tools**, use **Connections → Local Codex client**. It runs the Codex CLI in a temporary, read-only workspace. The gateway can delegate specific new Workbench jobs. The client profile disables multi-agent spawning. Use the Code operation when the task needs a project patch.
+
+**For a repeatable sequence**, use **Workflows**. You specify the order and decision conditions. The editor offers chat, decision, transcription and speech. For a larger software project, move the evidence between Knowledge, Code and review yourself at the end of each milestone. A workflow has no repository-writing stage.
+
+[Open Knowledge](#screen-knowledge) · [Open Workbench](#screen-workbench) · [Open Workflows](#screen-workflows)
+
+### Ask about a project and review a fix
+
+#### Find an answer with a file and line number
+
+1. Open **Knowledge → Add folder…** and select **aistudio → docs**. Wait for the folder card to show its file count.
+2. In **Query**, type **Which image model was tested for changing the color of a cup?** To inspect matching passages yourself, choose the folder under **Source** and click **Search**.
+3. For a written answer, click **Ask with this source** on that folder’s card. Open **Runs → Outputs**. Check the cited file and line before using the answer. The compatibility report records cup edits with both FLUX 3 and FLUX.2.
+
+#### Get a reviewable patch for a failing test
+
+1. Add a Git repository under **Knowledge**. If the project has a test command, you can approve its exact executable and arguments under **Project checks**. Approved commands run project code under your Mac user account.
+2. In **Workbench**, choose **Code** under **Operation** and select the repository under **Workspace source**. Describe one failing behavior in **Task** and click **Submit**. For a project with an addition test, try this request.
+
+> The addition test for add(2, 3) expects 5. Read the test and the implementation, fix the calculation, and leave the test intact.
+
+3. Open **Runs → Outputs** to review the patch. **Result metadata** includes the separate working copy’s path and the check results. Compare the actual result with the failing test before applying the patch to your branch.
+
+[Open Knowledge](#screen-knowledge) · [Open Workbench](#screen-workbench)
+
+### Implement a feature across files
+
+**Goal:** add a preview mode to a command-line file renamer. Adapt the example to a Git project you own with a committed starting revision and a small automated check. You will get a separate worktree to inspect. The arithmetic fix in the preceding recipe was verified on this Mac. This feature is a walkthrough for your own repository.
+
+1. Open **Knowledge → Add folder…** and choose the repository root. In **Query**, search for a distinctive existing command or option. Ask **Where does this command parse arguments and where does it rename a file? Cite the files and lines.** Use those names in the implementation request.
+2. Under **Knowledge → Project checks**, select the source, enter a descriptive **Name**, the **Executable (absolute path)** and its **Arguments (one per line)**, then click **Approve check**. For a Node project with built-in tests, use the absolute path returned by **command -v node**, then enter **--test** and the actual test filename on separate lines. Use a test that runs from a fresh checkout. Approved programs execute project code under your Mac account.
+3. Open **Workbench → New chat → Code**, then choose **Workspace source**. Use a local model that supports tool use or structured actions. For a bigger project, name the entry point and one observable acceptance test. Try this prompt.
+
+> Add a --dry-run option to the existing rename command. Print each proposed old and new filename in the same order as a normal run. A dry run must leave the directory unchanged. Reuse the existing naming logic, update the help text, and add a test with two files. Run the approved project check and summarize which files changed.
+
+4. Follow the job in **Runs**. Read the output and expand **Result metadata**. Inspect **worktree.path**, **status**, **diff**, **receipts** and **checks**. A passing **git diff --check** checks patch formatting. Look for the separate named project test and its exit result.
+5. In the returned checkout, read the implementation and the test. Check that the test inspects the directory after preview and that ordinary renaming still works. Inspect any untracked files shown by **git status --short** individually. Plain **git diff** can omit new files.
+
+**If the agent stops early**, retain the worktree path. Code runs have a 20-step limit. Repeated calls, a failed approved check or an interrupted write can end a run before it produces a final patch. Inspect the current files and recorded effects before resubmitting. Narrow the next milestone to one behavior.
+
+[Open Knowledge](#screen-knowledge) · [Open Workbench](#screen-workbench) · [Review and carry a patch forward](#review-and-carry-a-patch-forward)
+
+### Review and carry a patch forward
+
+Use this when a first feature works and you want the next agent run to build on it. Each Code run starts at the selected source repository's **committed HEAD**. Uncommitted changes in your original checkout or in a previous agent worktree are outside that starting snapshot.
+
+1. In **Runs → Result metadata**, copy **worktree.path**. Open that folder in your editor or Git client. Check **worktree.base** against the revision you intended. Review tracked changes and every new file listed in the status.
+2. For a second opinion, start a fresh **Workbench → Chat**. Paste the acceptance criteria, the relevant diff and the actual test output. Ask the reviewer to identify a concrete counterexample and cite the changed line. Supply the contents of new files separately.
+
+> Review this preview-mode patch. Find an input that might still rename a file or print the wrong destination. Identify the line involved, explain the effect, and give one test that would distinguish correct behavior. Say when the evidence is insufficient.
+
+3. To keep the patch, create a branch in the returned worktree, stage only the reviewed files, and commit with your Git client. In your target checkout, bring that commit onto the intended branch by cherry-picking or merging it. Resolve any conflicts and rerun the project check there. If you decline the change, your original branch needs no patch.
+4. Once the target branch contains the reviewed milestone, select its repository in a **new Code run**. For example, ask it to add JSON output for preview mode using the same test fixture. Include the accepted behavior and the next test in the new prompt.
+
+This plan → implement → review cycle works with distinct model choices at each handoff. The checked-in change and the test output are the handoff between runs.
+
+[Open Runs](#screen-runs) · [Open Workbench](#screen-workbench)
+
+### Build a small app in milestones
+
+Suppose you want a local reading-list app that can add a title, mark it as finished and reopen with the same list tomorrow. Treat each observable behavior as a milestone you can accept or revise.
+
+1. **Prepare the project.** Create or choose a Git repository with at least one commit. For a new project, commit a short README with the intended behavior, chosen language and command for running it. Register the repository in **Knowledge**. The Code operation needs a committed starting point.
+2. **Plan in Chat.** Paste the brief and ask for the smallest end-to-end slice, its test and what can wait. For this example, a reasonable first slice is **add a title, save it locally, close and reopen, see the same title**. Save the acceptance criteria in the project or paste them into the next request.
+3. **Implement one slice in Code.** Select the repository under **Workspace source**. Ask for the smallest change that passes that acceptance test. Approve the repository's exact test command under **Knowledge → Project checks**. Review the resulting worktree and run the app from that checkout using the project's own instructions. Exercise the feature yourself.
+4. **Review and integrate.** Compare the observed result with the acceptance criteria. Check the test output and changes, then bring the accepted commit into the target branch. Only now start a new Code job to add **mark a book as finished and keep its status after reopening**.
+5. **Prepare a handoff.** Supply the actual accepted changes and test results to Chat. Ask for a release note and a checklist for another person to reproduce the two behaviors. You can run the same handoff repeatedly with a [decision workflow](#build-a-workflow-with-a-decision).
+
+If a slice fails, keep the worktree and capture a concrete input and observed output. Use that information to narrow the fix. This recipe uses one project, successive agent runs and explicit review. Publishing or deploying the finished application is a separate action you perform using that project's release process.
+
+[Open Knowledge](#screen-knowledge) · [Open Workbench](#screen-workbench)
+
+### Run a local Codex tool session
+
+You need the local Codex CLI and a loaded, on-device LM Studio text instance. In **Models**, expand the variant and check **Instances → ctx** for at least **16,384**. If it is smaller, reload the model with enough context in LM Studio and click **Connections → Inspect runtimes**. Direct GGUF and MLX workers can answer other tasks but do not qualify for this client launcher.
+
+1. Open **Connections → Local Codex client**. Choose the loaded **Model**, leave **Direct** unchecked and enter this **Prompt**.
+
+> Use one local shell command to print WORKBENCH_READY. Report the exact output.
+
+2. Click **Run via Codex**. Open the resulting job in **Runs**. Inspect the reply and the **events** in **Result metadata** for the command-execution item as well as the agent message. An answer that merely repeats the marker does not establish tool use.
+3. For a practical read-only task, paste a small diff, acceptance criteria and test output. Ask for the highest-risk missed case and a candidate regression test. The launcher starts in an empty temporary workspace with an isolated profile. It does not inherit the folder selected in Knowledge.
+4. To try a delegated task in gateway mode, ask **Use the Workbench tool to synthesize “The review is ready.” Return the job ID.** Check for a real job in **Runs**, then play the audio in **Media**. A prompt alone cannot guarantee tool selection. On this Mac the client completed a shell tool round trip, while the tested model selected the optional Workbench bridge inconsistently.
+
+**Gateway and Direct.** Gateway mode schedules model requests and exposes a scoped local MCP tool connection. A client can check capabilities, submit supported new jobs, follow or stop its own jobs and read bounded portions of their outputs. Direct mode reserves the selected LM Studio binding for the session and omits that bridge. Other inference can queue until the direct session releases its slot.
+
+[Open Connections](#screen-connections) · [Open Runs](#screen-runs)
+
+### Build a workflow with a decision
+
+**Goal:** turn release notes into a checklist only if a required check failed. This is a three-stage example of conditional work. It produces a draft handoff for a person to use.
+
+1. Open **Workflows**. In **Goal**, enter **Release evidence: required build passed, required restore test failed, optional screenshot review pending.** Leave step 1 on **chat**. Set **Instruction** to **Extract each required check and its result, using one line per check.**
+2. Click **+ Decision**. In **Question**, enter **Should we hold this release? Choose hold if any required check failed, otherwise ready.** In **Choices**, enter **hold** on one line and **ready** on the next.
+3. Click **+ Text**. In **Only when previous equals**, enter **hold** exactly. Set **Instruction** to **Write a short checklist for a release on hold: record the failing check, assign an owner, reproduce it, and rerun it before sign-off.** The text step after a decision receives the selected label. Put any fixed context it also needs in its instruction.
+4. Click **Run workflow**. Open **Runs → Result metadata → outputs**. Check the extracted statuses, decision value and final checklist. Change the goal to say that both required checks passed and rerun. With a **ready** decision, the final stage should be marked **skipped**. Inspect each stage if the outcome differs.
+
+The editor supports up to eight ordered steps. A conditional step must immediately follow a decision. Transcription belongs first with a selected recording and speech synthesis belongs last. **Retries** allows one retry for invalid model output. For an audio example, see [Turn a recording into a spoken recap](#turn-a-recording-into-a-spoken-recap).
+
+[Open Workflows](#screen-workflows) · [Open Runs](#screen-runs)
+
+## Decisions and evaluations
+
+### Classify notes and compare models
+
+#### Label support notes with a rule
+
+Choose **Decisions** in the sidebar to open **Decision Lab**. This example sorts support notes using a tag that your team already puts in the text.
+
+1. Choose **rules**. In the evidence text field enter **[billing] Please resend my invoice.** In **Question**, enter **Which queue gets this note?**
+2. Under **Choices**, put **Billing** on the first line and **General** on the second. In **Contains**, enter **[billing]**, including the brackets. Click **Run decision**.
+3. **Results** should show **Billing**. Remove the tag from the evidence and run it again. The result should change to **General**. The rule checks the exact, case-sensitive text.
+
+Use **structured** when you want a text model to interpret the evidence and select a label. **Candidate** scores all supplied choices. A candidate score measures a model’s relative preference among those labels. **Native** requires a compatible System One decision model, which was absent from the verified installation.
+
+#### Choose a model for invoice-number extraction
+
+1. In **Evaluations**, paste this into **Task prompt**. Enter **AC-1042** in **Expected answer**.
+
+> From “Invoice AC-1042 is due Friday; purchase order PO-77 is attached,” return only the invoice number.
+
+2. Under **Models to compare**, select two available chat models and click **Run comparison**. Check which model returned just **AC-1042**, whether it added extra prose, and how long each took. A useful second case puts the purchase-order number first.
+3. Once you have tried representative cases, **Routing evidence → Use for chat** makes a model your chat preference. **Restore previous preference** reverses that choice. You can also keep **Auto** and pin a model for a single task.
+
+[Open Decisions](#screen-decisions) · [Open Evaluations](#screen-evaluations)
+
+### Measure a model on your own examples
+
+**Goal:** pick a model for a recurring task. Use a few cases where you already know the answer. For example, try an invoice with two identifiers, one with the purchase-order number first, and one containing only an invoice number. Write down the expected answer before running each case.
+
+1. In **Models**, expand a local **chat** model and click **Probe compatibility** for a small functional check. The probe asks for the word **READY**. Use a real evaluation for the work you care about.
+2. In **Evaluations**, enter one case in **Task prompt**, its literal answer in **Expected answer**, and select the same models for each case. Click **Run comparison**. Repeat with the next input. The exact-match metric trims surrounding whitespace. Extra explanation can turn an otherwise correct number into a mismatch.
+3. Inspect each answer and elapsed time. **Blind review → Prefer this answer** lets you record a preference before model names are revealed. Under **Routing evidence**, compare the number of cases as well as accuracy and average time. A first load can affect timings. **Use for chat** applies a preference and **Restore previous preference** rolls it back.
+
+**When probabilities matter.** For native or candidate decisions, save the model fingerprint, rubric fingerprint, labels and complete probabilities from real runs alongside the verified outcome for each example. In **Evaluations → Probability calibration**, **Fit and measure** takes a JSON dataset with those fingerprints, method, inputDomain, labels, and examples containing source, actual and probabilities. Include at least three independent source groups so the fitter can hold out entire groups. Reuse the same label set across examples. Inspect the held-out accuracy, Brier score and log loss before relying on the probabilities. Calibration is matched to its model, rubric and input domain.
+
+[Open Evaluations](#screen-evaluations) · [Open Decisions](#screen-decisions)
+
+## Running the studio
+
+### Find results and recover a run
+
+**Where did my work go?** Open **Runs → Outputs** and search for a word from the prompt. For a larger library, click **Load older runs** to include earlier work. The finished run displays its image, audio player, or text. Choose **View image**, then **Actual size** to inspect details. **Export** saves a copy. **Media → History** also includes imported assets. Conversations stay in **Workbench → Sessions**.
+
+**What is running?** Click **Queue** in the top bar from any screen. The window lists running and waiting jobs, including their place in the scheduler queue when assigned. Click **Timeline** for the stages already reached. Close the window to return to your draft. Use **Issues** for failed or interrupted runs. **Clone as new** submits the saved input, attachments, model selection and settings again.
+
+**How far along is it?** Draw Things reports its sampling step count. Encoding, loading and saving have their own labels. For stages without measured totals, watch the current activity and elapsed time. The optional local prompt writer runs before the image model. Leave the rewrite box clear to send your words straight to FLUX.
+
+**Why is there a memory wait when the Mac has free RAM?** The scheduler checks both system headroom and the Workbench budget in **Settings**. The waiting job shows which check blocked it and the memory figures. Workbench rechecks loaded models while waiting, including after you unload one in LM Studio.
+
+**I want to stop one job.** Open **Runs** and click **Stop** on its row. **Stop all** in the top bar also pauses new work. Click **Resume** when you are ready for queued work to start. A shared engine can take time to acknowledge cancellation.
+
+**My model or recipe is missing.** Reconnect **MARCO-4TB**. Open **Connections → Inspect runtimes**, then **Models → Refresh inventory**. Check that the recipe supports the operation you selected. For an LM Studio model, start its local server. Draw Things image generation can run independently. New model downloads are a separate action under **Models → Catalog**.
+
+**My chat is too long.** Start a **New chat** with a short summary and the next question, or use **Model & routing** to choose an eligible model with a larger loaded context.
+
+**I need a backup.** In **Settings → Backup**, click **Back up now…** and choose a parent folder. Workbench creates a dated backup with the database, media, and manifests. Model weights and repository working copies live separately. **Settings → Storage and privacy** shows the active data location. Its history-retention value of **0** keeps history indefinitely.
+
+Press **Command+K** to jump to a screen. For recovery, see [Back up, restore and move your library](#back-up-restore-and-move-your-library).
+
+[Open Runs](#screen-runs)
+
+### Keep a conversation or reuse a preference
+
+**For follow-ups on one task**, continue the same **Workbench** session. Earlier completed turns supply context. A follow-up to a photo question can still need the vision model because the earlier attachment is part of the conversation.
+
+**To try two directions**, expand a finished turn in **Sessions** and choose **Branch**. Ask for a concise technical explanation in one branch and a beginner version in the other. Use **New chat** when the next task should start with a fresh history.
+
+**For a preference across conversations**, open **Settings → Memory → Add fact**. Enter **Use metric units for product dimensions**, enter a source such as **My style guide**, select **Use in chat** and click **Save memory**. Start a new chat and ask for a product specification with units. Return here to edit, disable or remove the fact, then save. Enabled facts are included in chat and vision requests.
+
+**To share a result**, use **Copy** for text and **Media → History → Export** for an image or recording. **Read aloud** on a finished chat or vision turn plays the reply. **Media → Speak → Synthesize** creates a separate audio asset you can export.
+
+[Open Workbench](#screen-workbench) · [Open Settings](#screen-settings)
+
+### Diagnose a missing model or stalled job
+
+| What you see | What to inspect | How to recover |
+| --- | --- | --- |
+| Local coordinator is up, LM Studio disconnected | LM Studio's local Developer server and **Settings → LM Studio port** | Match the port and inspect runtimes. For a 401, configure the local Keychain token. Direct models, media workers and the guide are independent of that server. |
+| A model is installed but a task has no route | **Models → Operations**, the selected variant, the volume, and any pin | Clear the pin or select a model supporting that operation. For audio or image engines inspect the recipe's reason in Connections. Refresh inventory after reconnecting a drive. |
+| Codex picker is empty, or launch rejects its context | Actual loaded instance under **Models → Instances** | Load a local LM Studio text model with **ctx ≥ 16384**. Refresh inventory, reopen Connections and select it again. |
+| The model returns an empty reply on an image | Input format, model capability, and available reply budget | Use a PNG or JPEG below 8 MiB in Vision. Try another vision binding. General chat and image generation use different operations. |
+| Queued, waiting for memory, or admission paused | Look at **Active**, **Queued**, **Pressure**, and **Resume** in the top bar | Let the active stage or direct Codex session finish. Free memory if pressure is high. If admission was paused, click **Resume**. **Settings → Headroom (GiB)** reserves space for macOS. |
+| The microphone produces an empty draft | Check microphone access in macOS and the input device | Hold the control through a short audible phrase, then release. Silence can yield zero segments. Try a saved recording in Transcribe to distinguish capture from model setup. |
+| A write or submission was interrupted | Look for the original job in **Runs**, and for a Code task inspect its worktree and receipts | If the composer offers **Retry with same key**, retry the unchanged submission there. Inspect existing edits before requesting new work. For a fresh media run, reselect its source asset and recipe in Media. |
+
+Open **Settings → Storage and privacy → Show local diagnostics** for runtime and scheduler details. **Connections → Inspect runtimes** rechecks live bindings. **Models → Refresh inventory** updates their listing.
+
+[Open Settings](#screen-settings) · [Open Connections](#screen-connections) · [Open Runs](#screen-runs)
+
+### Back up, restore and move your library
+
+The active data directory is shown under **Settings → Storage and privacy**. The default is **~/Library/Application Support/Local AI Workbench**. It contains the database and imported or generated assets. The external model directories and Git repositories have their own locations.
+
+1. **Make a backup.** In **Settings → Backup → Back up now…**, choose the parent folder on a trusted volume. Wait for **Backed up to** and record the dated directory. The snapshot includes the database, immutable media, checksums and repository mutation receipts. Back up the model weights, repositories, worktrees and worker environments separately. Keychain credentials are managed by macOS.
+2. **Restore to a new location.** In Terminal, open the **aistudio** project directory. Run the first command below, substituting the actual paths. The destination must be a new directory. Restore verifies the snapshot and creates a separate library. To inspect it independently, quit the active app, then run the bundled executable with **WB_DATA_DIR** set to the restored path as shown below. Reopen the app normally to return to the usual library.
+
+~~~sh
+node dist/cli.cjs restore "/path/to/dated-backup" "/path/to/restored-library"
+WB_DATA_DIR="/path/to/restored-library" "build/Local AI Workbench.app/Contents/MacOS/local-ai-workbench"
+~~~
+
+3. **Move the active library.** Quit Workbench, leave **WB_DATA_DIR** unset and run **node dist/cli.cjs storage move "/path/to/new-library"** from the project directory. This makes a verified copy and changes the desktop's active location. The source remains available for recovery. Reconnect the destination volume before reopening the app.
+4. **Manage retention.** In **Storage and privacy**, **0** keeps history indefinitely. A positive limit followed by **Apply history retention** clears expired inactive history. Saved media and turns referenced by branches have separate retention. **Clear temporary files** cleans temporary working directories.
+
+[Open Settings](#screen-settings)
+
+### Submit and watch a job from Terminal
+
+Use this when you want a repeatable local script. The CLI and desktop share the coordinator, run history and queue. Open the app first. In Terminal, change to the **aistudio** directory and use the project's Node runtime.
+
+1. Run **node dist/cli.cjs status** and **node dist/cli.cjs models list**. This reads the current local connection descriptor. The Workbench API uses its own changing loopback port and private session credential. Port **1234** belongs to the default LM Studio connection.
+2. Submit this example. It uses a deterministic decision so it runs with LM Studio stopped.
+
+~~~sh
+request='{"operation":"decision","prompt":"[billing] Resend the invoice.","idempotencyKey":"guide-invoice-1","options":{"method":"rules","question":"Which queue?","choices":["Billing","General"],"contains":"[billing]"}}'
+node dist/cli.cjs jobs submit "$request"
+~~~
+
+3. Copy **id** from the returned job. Run **node dist/cli.cjs jobs watch JOB_ID**, replacing **JOB_ID** with that value. Expect **Billing**. The same run is visible under **Runs**. Repeating the unchanged submission with the same key retrieves that job. Give a changed or intentionally new request a new key.
+4. For model-backed tasks, **node dist/cli.cjs route @task.json** previews the model for a request saved as JSON. **jobs submit @task.json** submits it. **jobs cancel JOB_ID** requests a stop. **node dist/cli.cjs --help** lists workflows, evaluations, backup and client commands.
+
+**For client integrations**, use the authenticated Workbench API or its scoped MCP bridge. A saved job has an ID independent of a client connection. An integration can recover its own job after reconnecting and read its own generated assets. For interactive delegation, follow [Run a local Codex tool session](#run-a-local-codex-tool-session).
+
+[Open Runs](#screen-runs)

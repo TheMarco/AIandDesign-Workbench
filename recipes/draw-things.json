@@ -1,0 +1,50 @@
+{
+  "version": "v26.1128.0",
+  "cli": {
+    "url": "https://github.com/drawthingsai/draw-things-community/releases/download/v26.1128.0/draw-things-cli",
+    "sha256": "6e29cdde08ccd07d29b429caf09d5178a5b3d4db30253a680c74ba95f76cc2b3"
+  },
+  "specification": {
+    "name": "FLUX.3 [klein] 5.6B",
+    "version": "flux3_5b",
+    "autoencoder": "flux_2_vae_f16.ckpt",
+    "prefix": "",
+    "modifier": "kontext",
+    "default_scale": 16,
+    "hires_fix_scale": 24,
+    "file": "flux_3_klein_q8p.ckpt",
+    "upcast_attention": false,
+    "text_encoder": "qwen_3_vl_4b_instruct_i8x.ckpt",
+    "high_precision_autoencoder": false,
+    "objective": {
+      "u": {
+        "condition_scale": 1000
+      }
+    },
+    "note": "[FLUX.3 [klein] 5.6B](https://huggingface.co/black-forest-labs/flux-3-image-klein) is a 5.6 billion parameter model that handles text-to-image generation, single-reference editing and multi-reference composition. Provide up to 10 reference images through the canvas and moodboard, or omit images for text-to-image. Write full scene captions covering framing, subject, background and lighting; short prompts give generic output. Start with 16 steps, Text Guidance 1 and Shift 16. Released under the [FLUX Kommunity License v.1.0](https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md), which permits non-commercial use and commercial output generation by Qualifying Users with less than US$5M in gross annualized revenue.",
+    "copyright": "\u00a9 2026 Black Forest Labs",
+    "hugging_face_link": "black-forest-labs/flux-3-image-klein"
+  },
+  "files": [
+    {
+      "name": "flux_3_klein_q8p.ckpt",
+      "bytes": 5897846784,
+      "sha256": "b9509b5ea5b147c55b4d09a5e485b2fa03094535122361c72ae5f1cf0551e766"
+    },
+    {
+      "name": "qwen_3_vl_4b_instruct_i8x.ckpt",
+      "bytes": 4416915456,
+      "sha256": "76226c9a1bd6362a254b1a189b32a9f60ba8be0078092db34f65b40fb1a1fc89"
+    },
+    {
+      "name": "flux_2_vae_f16.ckpt",
+      "bytes": 168534016,
+      "sha256": "48369d4b1495aec3df0579591f4bf9c199a73cc288130df2359c4a173c5ae864"
+    }
+  ],
+  "settings": {
+    "steps": 16,
+    "guidance": 1,
+    "shift": 16
+  }
+}

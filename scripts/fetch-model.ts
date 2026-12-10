@@ -1,0 +1,11 @@
+import {acquire,publishers} from '../packages/adapters/acquire';
+import path from 'node:path';
+import {sqlite} from '../packages/storage';
+const [repo,root]=process.argv.slice(2),p=publishers()[repo];
+if(!p||!root)throw Error('Usage: fetch-model <pinned publisher/repository> <existing storage directory>');
+const signal=new AbortController();process.once('SIGINT',()=>signal.abort());
+let last=0;
+console.log('Fetching '+p.repo+' at '+p.revision+' ('+(p.bytes/1e9).toFixed(2)+' GB)');
+const lock=sqlite(path.join(path.resolve(root),'.'+p.repo.replaceAll('/','--')+'.lock.sqlite'));lock.pragma('busy_timeout=60000');lock.exec('BEGIN EXCLUSIVE');
+const dest=await acquire(p,path.resolve(root),(file,bytes)=>{if(Date.now()-last>45000){console.log((bytes/1e9).toFixed(2)+' GB · '+file);last=Date.now()}},signal.signal);
+lock.close();console.log('Verified '+dest);

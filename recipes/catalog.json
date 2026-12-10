@@ -1,0 +1,581 @@
+{
+  "catalog_version": 2,
+  "pins": {
+    "mflux": "0.24.0",
+    "mlx-audio": "0.6.10",
+    "mlx-lm": "0.32.2"
+  },
+  "note": "Pins verified from local upstream source trees (.run/upstream). No installer or runtime auto-download: every adapter requires a complete absolute local modelPath. validation_status untested-here until the target Mac runs the checks.",
+  "recipes": [
+    {
+      "id": "text.mlx-lm",
+      "name": "MLX text generation (mlx-lm)",
+      "operation": "text.generate",
+      "source": {
+        "repo": "https://github.com/ml-explore/mlx-lm",
+        "revision": null
+      },
+      "license": "see upstream repo (record at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mlx-lm==0.32.2"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mlx_lm.utils.load(path, trust_remote_code=False)",
+        "tokenizer.apply_chat_template(messages, add_generation_prompt=True)",
+        "mlx_lm.sample_utils.make_sampler(temp)",
+        "mlx_lm.generate.generate(model, tokenizer, tokens, max_tokens, sampler)"
+      ],
+      "components": [
+        "<modelPath>/config.json (max_position_embeddings checked)",
+        "tokenizer files + weights (*.safetensors)"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mlx_lm"
+        },
+        {
+          "kind": "dir-markers",
+          "path": "<modelPath>",
+          "files": [
+            "config.json"
+          ]
+        },
+        {
+          "kind": "context-key",
+          "keys": [
+            "max_position_embeddings",
+            "max_text_length",
+            "max_seq_len"
+          ]
+        }
+      ],
+      "install": [
+        "python3 -m venv /path/to/venvs/mlx-text",
+        "/path/to/venvs/mlx-text/bin/pip install \"mlx-lm==0.32.2\"",
+        "fetch the checkpoint manually into a local dir (record revision)",
+        "/path/to/venvs/mlx-text/bin/pip freeze > recipes/locks/text.mlx-lm.freeze.txt"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "image.flux2-klein4.generate",
+      "name": "FLUX.2-klein-4B text-to-image (MFLUX)",
+      "operation": "image.generate",
+      "source": {
+        "repo": "https://github.com/filipstrand/mflux",
+        "weights": "black-forest-labs/FLUX.2-klein-4B",
+        "revision": null
+      },
+      "license": "Apache-2.0 (publisher card; capture component licenses at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mflux==0.24.0"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mflux.models.flux2.variants.Flux2Klein(model_config=ModelConfig.flux2_klein_4b(), model_path=<dir>)",
+        "generate_image(seed, prompt, num_inference_steps=4, height=1024, width=1024, guidance=1.0)",
+        "GeneratedImage.save(path); distilled klein requires guidance 1.0"
+      ],
+      "components": [
+        "<modelPath>/vae|transformer|text_encoder|tokenizer subdirs with *.safetensors"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mflux"
+        },
+        {
+          "kind": "component-dirs",
+          "path": "<modelPath>",
+          "dirs": [
+            "vae",
+            "transformer",
+            "text_encoder",
+            "tokenizer"
+          ]
+        },
+        {
+          "kind": "output",
+          "format": "PNG",
+          "validate": "magic+IHDR via stdlib"
+        }
+      ],
+      "install": [
+        "python3 -m venv /path/to/venvs/mflux",
+        "/path/to/venvs/mflux/bin/pip install \"mflux==0.24.0\"",
+        "fetch the full FLUX.2-klein-4B pipeline locally (record revision); verify 1024-square output"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "image.flux2-klein4.edit",
+      "name": "FLUX.2-klein-4B reference edit (MFLUX)",
+      "operation": "image.edit",
+      "source": {
+        "repo": "https://github.com/filipstrand/mflux",
+        "weights": "black-forest-labs/FLUX.2-klein-4B",
+        "revision": null
+      },
+      "license": "Apache-2.0 (publisher card; capture component licenses at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mflux==0.24.0"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mflux.models.flux2.variants.Flux2KleinEdit(same init)",
+        "generate_image(..., image_paths=[...])"
+      ],
+      "components": [
+        "same as generate + >=1 reference asset"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mflux"
+        },
+        {
+          "kind": "component-dirs",
+          "path": "<modelPath>",
+          "dirs": [
+            "vae",
+            "transformer",
+            "text_encoder",
+            "tokenizer"
+          ]
+        },
+        {
+          "kind": "reference-input",
+          "path": "<assets[0]>"
+        }
+      ],
+      "install": [
+        "reuse the mflux venv; reference-edit only (no masked inpainting/ControlNet/LoRA until a tested recipe implements them)"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "image.zimage-turbo.generate",
+      "name": "Z-Image-Turbo generation (MFLUX)",
+      "operation": "image.generate",
+      "source": {
+        "repo": "https://github.com/filipstrand/mflux",
+        "weights": "Tongyi-MAI/Z-Image-Turbo",
+        "revision": null
+      },
+      "license": "Apache-2.0 (publisher card; capture component licenses at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mflux==0.24.0"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mflux.models.z_image.variants.ZImage (=ZImageTurbo alias, model_config=ModelConfig.z_image_turbo())",
+        "generate_image(seed, prompt, num_inference_steps=4, height, width)"
+      ],
+      "components": [
+        "<modelPath> dir with weights; missing subdirs reported, not guessed"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mflux"
+        },
+        {
+          "kind": "weights-glob",
+          "path": "<modelPath>",
+          "pattern": "*.safetensors"
+        },
+        {
+          "kind": "output",
+          "format": "PNG",
+          "validate": "magic+IHDR via stdlib"
+        }
+      ],
+      "install": [
+        "reuse the mflux venv",
+        "fetch Tongyi-MAI/Z-Image-Turbo locally (record revision + supported step settings)"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "audio.whisper-large-v3-turbo",
+      "name": "Transcription (MLX Audio STT)",
+      "operation": "audio.transcribe",
+      "source": {
+        "repo": "https://github.com/ml-explore/mlx-audio",
+        "weights": "mlx-community/whisper-large-v3-turbo",
+        "revision": null
+      },
+      "license": "see upstream repo and checkpoint card (record at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mlx-audio==0.6.10"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mlx_audio.stt.generate.generate_transcription(model=<dir>, audio=<path>, output_path=<prefix>, format='txt', verbose=False)",
+        "returns STTOutput(.text/.segments/.language); writes <prefix>.txt"
+      ],
+      "components": [
+        "<modelPath>/ dir with weights"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mlx_audio"
+        },
+        {
+          "kind": "weights-glob",
+          "path": "<modelPath>",
+          "pattern": "*.safetensors"
+        }
+      ],
+      "install": [
+        "python3 -m venv /path/to/venvs/mlx-audio",
+        "/path/to/venvs/mlx-audio/bin/pip install \"mlx-audio==0.6.10\"",
+        "fetch the checkpoint locally (record revision); verify languages/timestamps/chunking"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "audio.kokoro-82m",
+      "name": "Speech synthesis: Kokoro-82M (MLX Audio)",
+      "operation": "audio.synthesize",
+      "source": {
+        "repo": "https://github.com/ml-explore/mlx-audio",
+        "weights": "mlx-community/Kokoro-82M-bf16",
+        "revision": null
+      },
+      "license": "see upstream repo and checkpoint card (record at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mlx-audio==0.6.10"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mlx_audio.tts.generate.generate_audio(text, model=<dir>, output_path=<dir>, file_prefix=<name>, audio_format='wav', verbose=False)",
+        "writes <dir>/<name>.wav; returns bool; no ref_audio (whisper fallback never taken)"
+      ],
+      "components": [
+        "<modelPath>/ incl. preset voices"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mlx_audio"
+        },
+        {
+          "kind": "weights-glob",
+          "path": "<modelPath>",
+          "pattern": "*.safetensors"
+        },
+        {
+          "kind": "output",
+          "format": "WAV",
+          "validate": "stdlib wave (channels/rate/frames)"
+        }
+      ],
+      "install": [
+        "reuse the mlx-audio venv",
+        "fetch mlx-community/Kokoro-82M-bf16 locally (record revision); preset voices only"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "audio.qwen3-tts-customvoice",
+      "name": "Expressive TTS: Qwen3-TTS CustomVoice (MLX Audio)",
+      "operation": "audio.synthesize",
+      "source": {
+        "repo": "https://github.com/ml-explore/mlx-audio",
+        "weights": "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit",
+        "revision": null
+      },
+      "license": "see upstream repo and checkpoint card (record at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mlx-audio==0.6.10"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "same generate_audio surface; voice= selects speaker, instruct= for CustomVoice"
+      ],
+      "components": [
+        "<modelPath>/ dir with weights"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mlx_audio"
+        },
+        {
+          "kind": "weights-glob",
+          "path": "<modelPath>",
+          "pattern": "*.safetensors"
+        },
+        {
+          "kind": "output",
+          "format": "WAV",
+          "validate": "stdlib wave"
+        }
+      ],
+      "install": [
+        "reuse the mlx-audio venv",
+        "fetch the checkpoint locally (record revision); expose only supported speaker/style controls"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "audio.qwen2-audio-7b",
+      "name": "Waveform question: Qwen2-Audio (MLX Audio)",
+      "operation": "audio.understand",
+      "source": {
+        "repo": "https://github.com/ml-explore/mlx-audio",
+        "weights": "mlx-community/Qwen2-Audio-7B-Instruct-4bit",
+        "revision": null
+      },
+      "license": "see upstream repo and checkpoint card (record at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mlx-audio==0.6.10"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mlx_audio.stt.utils.load_model(<dir>)",
+        "model.generate(audio_path, prompt=<question>, verbose=False) -> STTOutput.text (qwen2_audio.generate(audio, *, prompt=...))"
+      ],
+      "components": [
+        "<modelPath>/ dir with weights"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mlx_audio"
+        },
+        {
+          "kind": "weights-glob",
+          "path": "<modelPath>",
+          "pattern": "*.safetensors"
+        }
+      ],
+      "install": [
+        "reuse the mlx-audio venv",
+        "fetch the checkpoint locally (record revision); route discloses waveform vs transcript evidence"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "audio.stable-audio-sfx",
+      "name": "SFX: Stable Audio 3 (mlx-audio music backend)",
+      "operation": "audio.generate",
+      "source": {
+        "repo": "https://github.com/ml-explore/mlx-audio",
+        "weights": "mlx-community/stable-audio-3-small-sfx",
+        "revision": "ca6c38718d27cd2b446a4661c8851f1f3d0a3870"
+      },
+      "license": "Stability AI Community License",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mlx-audio==0.6.10"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mlx_audio.music.utils.load_model(<dir>)",
+        "mlx_audio.music.generate.generate_music(caption, lyrics=None, model, duration, steps=8, seed, output_path)",
+        "StableAudio3.generate: no lyrics; duration within (0, config.sample_size//config.sample_rate]s; enforced pre-call"
+      ],
+      "components": [
+        "model.safetensors",
+        "config.json",
+        "t5gemma-b-b-ul2/model.safetensors",
+        "t5gemma-b-b-ul2/tokenizer.model"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mlx_audio"
+        },
+        {
+          "kind": "weights-glob",
+          "path": "<modelPath>",
+          "pattern": "*.safetensors"
+        },
+        {
+          "kind": "output",
+          "format": "WAV",
+          "validate": "stdlib wave"
+        }
+      ],
+      "install": [
+        "Install the hash-locked audio environment.",
+        "Download the exact pinned MLX pipeline from the workbench catalog and register its directory."
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "audio.minimax-music3",
+      "name": "Music: MiniMax Music 3 (mlx-audio music backend)",
+      "operation": "audio.generate",
+      "source": {
+        "repo": "https://github.com/ml-explore/mlx-audio",
+        "weights": "MiniMax Music 3 checkpoint (record exact id at install)",
+        "revision": null
+      },
+      "license": "see upstream repo and checkpoint card (record at install)",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mlx-audio==0.6.10"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "same generate_music surface; MinimaxMusic3.generate requires non-empty lyrics ([instrumental] for none), duration within (0, 360]s"
+      ],
+      "components": [
+        "checkpoint dir, pre-installed"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mlx_audio"
+        },
+        {
+          "kind": "weights-glob",
+          "path": "<modelPath>",
+          "pattern": "*.safetensors"
+        },
+        {
+          "kind": "output",
+          "format": "WAV",
+          "validate": "stdlib wave"
+        }
+      ],
+      "install": [
+        "reuse the creative-audio venv",
+        "fetch the checkpoint locally (record revision); pass options.variant=minimax-music3 with lyrics"
+      ],
+      "validation_status": "untested-here"
+    },
+    {
+      "id": "audio.acestep-1.5",
+      "name": "Music: ACE-Step 1.5 (UNAVAILABLE)",
+      "operation": "audio.generate",
+      "source": {
+        "repo": "https://github.com/ACE-Step/ACE-Step-1.5",
+        "revision": "ca1e85fe9430179831e6bc6be790c332190a3866"
+      },
+      "license": "see upstream repo (record at install)",
+      "access": "public",
+      "runtime": {
+        "packages": [
+          "ace-step==1.5.0"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "AceStepHandler.initialize_service(device=\"mps\",use_mlx_dit=True)",
+        "generate_music with thinking=False and no external language model"
+      ],
+      "components": [
+        "acestep-v15-turbo",
+        "Qwen3-Embedding-0.6B",
+        "vae"
+      ],
+      "checks": [
+        {
+          "kind": "local-components",
+          "runtime": "acestep"
+        }
+      ],
+      "install": [
+        "Install the pinned ACE-Step source environment. Select a complete local checkpoints directory."
+      ],
+      "validation_status": "experimental",
+      "unavailable": true
+    },
+    {
+      "id": "audio.stable-audio-music",
+      "name": "Stable Audio 3 Small \u00b7 instrumental music",
+      "operation": "audio.generate",
+      "source": {
+        "repo": "https://github.com/ml-explore/mlx-audio",
+        "weights": "mlx-community/stable-audio-3-small-music",
+        "revision": "48bf34ca57d6f5a2e37282602066210dc6ff3eac"
+      },
+      "license": "Stability AI Community License",
+      "access": "public",
+      "runtime": {
+        "language": "python",
+        "packages": [
+          "mlx-audio==0.6.10"
+        ],
+        "platform": "apple-silicon"
+      },
+      "api": [
+        "mlx_audio.music.utils.load_model(<dir>)",
+        "mlx_audio.music.generate.generate_music(caption, lyrics=None, model, duration, steps=8, seed, output_path)",
+        "StableAudio3.generate: no lyrics; duration within (0, config.sample_size//config.sample_rate]s; enforced pre-call"
+      ],
+      "components": [
+        "model.safetensors",
+        "config.json",
+        "t5gemma-b-b-ul2/model.safetensors",
+        "t5gemma-b-b-ul2/tokenizer.model"
+      ],
+      "checks": [
+        {
+          "kind": "import",
+          "import": "mlx_audio"
+        },
+        {
+          "kind": "weights-glob",
+          "path": "<modelPath>",
+          "pattern": "*.safetensors"
+        },
+        {
+          "kind": "output",
+          "format": "WAV",
+          "validate": "stdlib wave"
+        }
+      ],
+      "install": [
+        "Install the hash-locked audio environment.",
+        "Download the exact pinned MLX pipeline from the workbench catalog and register its directory."
+      ],
+      "validation_status": "untested-here"
+    }
+  ]
+}

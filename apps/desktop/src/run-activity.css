@@ -1,0 +1,250 @@
+.run-activity {
+  background: var(--bg-recessed);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  font-size: 12.25px;
+  line-height: 1.4;
+  max-width: 100%;
+}
+
+.run-activity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.run-activity-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.run-activity[data-state="running"] .run-activity-dot,
+.run-activity[data-state="canceling"] .run-activity-dot {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  animation: wb-pulse 1.5s ease-in-out infinite;
+}
+
+.run-activity[data-state="queued"] .run-activity-dot,
+.run-activity[data-state="paused"] .run-activity-dot {
+  background: var(--warn);
+}
+
+.run-activity[data-state="done"] .run-activity-dot {
+  background: var(--ok);
+}
+
+.run-activity[data-state="failed"] .run-activity-dot,
+.run-activity[data-state="canceled"] .run-activity-dot,
+.run-activity[data-state="interrupted"] .run-activity-dot {
+  background: var(--danger);
+}
+
+.run-activity-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.run-activity-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.run-activity-op {
+  font-weight: 620;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.run-activity-status {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--ink-2);
+}
+
+.run-activity[data-state="running"] .run-activity-status {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.run-activity[data-state="done"] .run-activity-status {
+  background: var(--ok-soft);
+  border-color: transparent;
+  color: var(--ok);
+}
+
+.run-activity[data-state="queued"] .run-activity-status,
+.run-activity[data-state="paused"] .run-activity-status {
+  background: var(--warn-soft);
+  border-color: transparent;
+  color: var(--warn);
+}
+
+.run-activity[data-state="failed"] .run-activity-status,
+.run-activity[data-state="canceled"] .run-activity-status,
+.run-activity[data-state="interrupted"] .run-activity-status {
+  background: var(--danger-soft);
+  border-color: transparent;
+  color: var(--danger);
+}
+
+.run-activity-model {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11.25px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 280px;
+}
+
+.run-activity-sub {
+  margin-top: 3px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11.75px;
+}
+
+.run-activity-time {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-activity-progress {
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.run-activity-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 280ms ease;
+}
+
+/* Truthful live activity: indeterminate slide, never a fake percentage. */
+.run-activity-pulse {
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.run-activity-pulse span {
+  display: block;
+  height: 100%;
+  width: 28%;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: run-activity-slide 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes run-activity-slide {
+  from {
+    transform: translateX(0%);
+  }
+  to {
+    transform: translateX(257%);
+  }
+}
+
+.run-activity-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--ink-2);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px 9px;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.run-activity-toggle:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.run-activity-timeline {
+  margin-top: 9px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.run-activity-note {
+  margin: 2px 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.run-activity-error {
+  color: var(--danger);
+}
+
+.run-activity-events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.run-activity-event {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.run-activity-event-time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+.run-activity-event-text {
+  min-width: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-activity-pulse span {
+    animation: none;
+    width: 100%;
+  }
+  .run-activity-progress-fill {
+    transition: none;
+  }
+}

@@ -12,3 +12,5 @@
 | M7 | Lifecycle, backup, restoration, storage and accessibility | A31–35 |
 
 The first check packages and launches the native shell and verifies authenticated service access and SQLite persistence. Runtime and hardware outcomes belong in the compatibility report. Unperformed checks stay open.
+
+M0–M7 now have runnable implementations. The packaged native app, installed pipelines, launch instructions, model settings, sample outputs, and individual acceptance results are recorded in [the README](../README.md) and [the compatibility report](compatibility.md). Partial hardware coverage is listed at its acceptance row.
