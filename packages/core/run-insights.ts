@@ -14,6 +14,7 @@ function options(data:Fields){
 export class RunInsights{
  private active=new Map<string,{stageId:string;peak:number|null}>();
  constructor(private store:Store){
+  store.db.exec("CREATE INDEX IF NOT EXISTS routing_feedback ON events(job,seq) WHERE type='routing.feedback'");
   store.db.exec("CREATE INDEX IF NOT EXISTS benchmark_events ON events(at DESC) WHERE type='insight.performance'");
  }
  request(id:string,t:Task){this.store.event(id,'insight.request',{model:t.model??'Auto',options:options(t.options)})}

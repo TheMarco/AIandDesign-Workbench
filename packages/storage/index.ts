@@ -102,16 +102,16 @@ export class Store {
     const read=this.db.prepare('SELECT request FROM jobs WHERE id=?');
     return this.history(id).filter(j=>j.state==='completed'&&['chat','vision'].includes(j.operation)).flatMap(j=>{
       const {request}=read.get(j.id) as {request:string};
-      return request.startsWith('retired:')?[]:[{request:storedRequest(request),output:j.output}];
+      return request.startsWith('retired:')?[]:[{request:storedRequest(request),output:j.output,result:j.result}];
     });
   }
-  branch(id:string,through:string){return this.db.transaction(()=>{
+  branch(id:string,through:string,before=false){return this.db.transaction(()=>{
     const source=this.session(id);if(!source)throw new Fault('SESSION_MISSING','Unknown session.',404);
-    const history=this.history(id);const end=history.findIndex(j=>j.id===through&&j.state==='completed');
+    const history=this.history(id);const end=history.findIndex(j=>j.id===through&&(j.state==='completed'||(before&&j.state==='failed')));
     if(end<0)throw new Fault('INVALID_BRANCH','Select a completed turn in this session.');
     const branch=randomUUID();this.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(branch,'Branch · '+source.title.slice(0,72),now());
     const insert=this.db.prepare('INSERT INTO branch_turns VALUES (?,?,?)');
-    history.slice(0,end+1).filter(j=>j.state==='completed').forEach((j,i)=>insert.run(branch,i,j.id));
+    history.slice(0,before?end:end+1).filter(j=>j.state==='completed').forEach((j,i)=>insert.run(branch,i,j.id));
     return this.session(branch)!;
   })()}
   event(id:string,type:string,data:Record<string,unknown>){

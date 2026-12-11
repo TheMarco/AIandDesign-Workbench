@@ -337,8 +337,11 @@ function describeEvent(e: TimelineEvent): string | null {
 }
 
 function optionRows(stage: InsightStage): { key: string; label: string; requested: string; effective: string; same: boolean }[] {
-  const req = stage.requestedOptions ?? {};
-  const eff = stage.effectiveOptions ?? {};
+  // The task API uses maxTokens, while the runtime reports max_tokens.
+  const normalize = ({ maxTokens, ...options }: Record<string, unknown>) =>
+    maxTokens === undefined ? options : { max_tokens: maxTokens, ...options };
+  const req = normalize(stage.requestedOptions ?? {});
+  const eff = normalize(stage.effectiveOptions ?? {});
   const keys = Array.from(new Set([...Object.keys(req), ...Object.keys(eff)])).sort((a, b) =>
     optionLabel(a).localeCompare(optionLabel(b)),
   );

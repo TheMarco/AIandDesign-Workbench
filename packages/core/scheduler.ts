@@ -13,8 +13,9 @@ export function defaultHeadroom(totalBytes:number){
 export function memoryBudget(totalBytes:number,policy:MemoryPolicy){
   return Math.max(0,Math.floor(Math.min(totalBytes*policy.managedFraction,totalBytes-policy.headroomGiB*GiB)));
 }
+const contextTokenBytes=128*1024;
 export function stageEstimate(bytes:number,contextTokens:number,image:boolean,cold:boolean){
-  const working=Math.max(256*2**20,bytes*.14,contextTokens*128*1024);
+  const working=Math.max(256*2**20,bytes*.14,contextTokens*contextTokenBytes);
   return Math.ceil(working+(cold?bytes*1.3:0)+(image?4:1)*GiB);
 }
 export type Claim={peak:number;observed:number};
@@ -45,6 +46,14 @@ export class Scheduler{
  snapshot:Snapshot={total:os.totalmem(),available:os.freemem(),pressure:'Checking',swap:null};
  constructor(private store:Store,private settings:()=>{managedFraction:number;headroomGiB:number},private resident:()=>number,private releaseIdle?:()=>Promise<void>){
   this.paused=store.setting('admission-paused',false);
+ }
+ // Invert the text stage estimate against the same limits used for admission.
+ // The subsequent fits() check remains authoritative, including reservations.
+ chatContextBudget(bytes:number,cold:boolean){
+  const cfg=this.settings(),{total,available}=this.snapshot;
+  const budget=Math.min(total*cfg.managedFraction-this.resident(),available-cfg.headroomGiB*GiB);
+  const space=budget-GiB-(cold?bytes*1.3:0);
+  return Math.max(0,Math.floor(space/contextTokenBytes/256)*256);
  }
  get waitingIds(){return this.queue.map(item=>item.id)}
  get queued(){return this.queue.length}get active(){return this.busy?1:0}

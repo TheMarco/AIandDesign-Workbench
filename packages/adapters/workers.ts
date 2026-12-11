@@ -14,6 +14,9 @@ export const operationFor=(r:Recipe)=>r.operation==='text.generate'?'chat':r.ope
 export async function invokeWorker(m:ExtraModel,operation:string,prompt:string,messages:Message[],assets:string[],options:Record<string,unknown>,ctx:RuntimeContext,store:Store,validationOnly=false,inputIds:string[]=[]){
  const python=m.python??workerPython(operation,m.recipe);
  if(!existsSync(python))throw new Fault('PIPELINE_INCOMPLETE','Install the pinned worker environment at '+path.dirname(path.dirname(python)));
+ // MLX sends the complete reply again in its final result event.
+ const eventLimit=operation==='chat'&&options.fit_to_context?Math.max(2**20,Math.min(
+  m.context??8192,typeof options.max_tokens==='number'?options.max_tokens:Infinity)*16):2**20;
  const tmp=mkdtempSync(path.join(store.dir,'worker-'));const run=path.join(resourceDir(),'workers/run.py');
  const managedCache=m.python?path.join(path.dirname(m.path),'.workbench-cache'):undefined;
  const env:Record<string,string>=managedCache?{XDG_CACHE_HOME:managedCache,HF_HOME:path.join(managedCache,'huggingface'),TORCH_HOME:path.join(managedCache,'torch'),MPLCONFIGDIR:path.join(managedCache,'matplotlib'),NUMBA_CACHE_DIR:path.join(managedCache,'numba'),TMPDIR:path.join(managedCache,'tmp'),PATH:path.dirname(python)+':/usr/bin:/bin:/usr/sbin:/sbin'}:{};
@@ -25,7 +28,7 @@ export async function invokeWorker(m:ExtraModel,operation:string,prompt:string,m
  }
  lines.on('line',line=>{
   try{
-   if(line.length>2**20)throw Error('Worker event exceeds limit.');
+   if(line.length>eventLimit)throw Error('Worker event exceeds limit.');
    const e=JSON.parse(line);if(!pending||e.id!==pending.id||e.v!==1)return;
    if(e.type==='phase')ctx.phase(typeof e.text==='string' && e.text.trim()?e.text.slice(0,240):e.phase);else if(e.type==='delta')ctx.delta(e.text);
    else if(e.type==='error')pending.reject(new Fault('WORKER_ERROR',String(e.message).slice(0,1000)));else if(e.type==='result')pending.resolve(e.data);

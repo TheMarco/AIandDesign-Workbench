@@ -62,9 +62,25 @@ Official references cover the [local server](https://lmstudio.ai/docs/developer/
 Use this when Auto chooses a different model than you expected, a long conversation fails, or the Codex model picker is empty.
 
 1. Open **Models → Installed models → Refresh inventory**. Find the model by **Runtime**, **Format** and **Operations**. Expand its name. **Context** is the model's advertised capacity. Under **Instances**, **ctx** is the context actually allocated for a loaded instance. A long prompt, attachments, tool descriptions and the reply all need room.
-2. In **Workbench**, enter the actual task and choose **Preview route**. Auto considers session continuity, an eligible preferred model, local comparison results, resident models and cold-load size. A route reason saying quality has not been evaluated means Workbench has no measurement for this choice.
-3. Use **Pin model** for one task. Use **Evaluations → Routing evidence → Use for chat** for a preference based on comparisons. **Settings → Default model** accepts the exact ID from Models. Leave it empty to allow automatic routing without a configured default.
+2. In **Workbench**, enter the task, open **Auto model** (or **Model & routing** in Power mode) and choose **Preview route**. This shows a prediction without loading a model. Availability, a preceding queued reply or a refined classification can change the choice at send time.
+3. Use **Pin model** to require a specific model until you return to **Automatic selection**. Use **Evaluations → Routing evidence → Use for chat** for a preference based on comparisons. **Settings → Default model** accepts the exact ID from Models. Leave it empty to allow automatic routing without a configured default.
 4. If a session exceeds the window, begin a new chat with a short summary and the next question, or load a model with a larger context in LM Studio. With its CLI, use **lms load MODEL_KEY --context-length 16384**, replacing **MODEL_KEY** with the key from **lms ls**. Refresh Workbench and check the loaded **ctx**. Larger contexts reserve more memory.
+
+### Choose a routing profile
+
+**Auto** estimates the category and difficulty of each request. A short greeting can use a small model. A harder follow-up can switch to a larger model or a specialist while retaining the conversation. An earlier image keeps the conversation on vision-capable models. Your default and the previous model get a preference when suitable.
+
+**Fast** prioritizes speed among suitable models. **Balanced** weighs expected quality against loading cost and speed. **Best local** favors estimated quality within the memory budget. Pinning a model requires that exact model. If it cannot run the task, Workbench explains the issue.
+
+For uncertain automatic chat requests, Workbench can ask a small local MLX model or an already loaded Workbench llama.cpp model to classify the first 1,200 characters of the current prompt. It receives no history, tools or attachments. Fast mode and manual pins skip this step.
+
+Expand the routing line below a reply to see its model, category, difficulty, memory estimate and alternatives. **Regenerate** creates a new branch from just before the chosen turn. The original chat remains in place.
+
+Use the thumbs to rate an answer for that category. Click again to clear a rating. **Settings → Routing** shows each model’s inferred specialties, context, measured speed when available and evidence by category. Choose **Strong**, **Neutral** or **Weak** to override an inferred specialty. In **Evaluations**, try a mathematics, programming, reasoning or translation example. For your own reference questions, select a routing category or let Workbench classify the test prompt. Only reference-answer matches and explicit ratings count toward quality. Existing unclassified comparisons stay in the overall recommendations.
+
+**Set the reply length.** Open **Auto model** (or the pinned model name) under the prompt. In Power mode, open **Model & routing**. Under **Max output tokens**, choose **Custom** for any positive whole number or **Model maximum** for all remaining space. **Use as default** saves the choice for future chats and vision requests. You can also change or reset the 4,096-token default in **Settings → Engine & memory budget**.
+
+Reasoning uses the same budget as the visible answer. If a model runs out before answering, use **Edit**, raise the limit and send the message again. The prompt, prior turns and images also use context. Workbench accounts for these when fitting a reply, using a conservative estimate when a token count is unavailable. Automatic loads can grow to the model’s reported window within the memory budget. A selected llama.cpp profile or an already loaded LM Studio instance keeps its own context size. A large window can increase memory use and loading time.
 
 **Shared models.** A model you loaded in LM Studio is externally owned. Stopping a Workbench request can take time while the shared stream finishes. Use LM Studio's model controls when you want to unload your own instance. For Codex, verify the actual loaded context before you select **Run via Codex**.
 

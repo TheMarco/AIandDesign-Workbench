@@ -56,15 +56,24 @@ def run(job, send):
             "no context-length key in config.json (looked for "
             "max_position_embeddings/max_text_length/max_seq_len); "
             "refusing to guess")
-    max_tokens = int(opts.get("max_tokens", 512))
+    if opts.get("fit_to_context") and opts.get("context_budget"):
+        limit = min(limit, int(opts["context_budget"]))
+    requested = opts.get("max_tokens", 512)
+    max_tokens = limit if requested == "max" else int(requested)
+    if opts.get("fit_to_context"):
+        max_tokens = min(max_tokens, limit - len(prompt_tokens))
+        if max_tokens < 1:
+            raise ValueError("No room for a reply. Shorten the conversation or load a larger context.")
     if len(prompt_tokens) + max_tokens > limit:
         raise ValueError(
             "prompt (%d tok) + max_tokens (%d) exceeds %s=%d"
             % (len(prompt_tokens), max_tokens, key, limit))
     send("phase", phase="generating", text="generating text")
     chunks = []
+    finish = "stop"
     for response in stream_generate(model, tokenizer, prompt_tokens, max_tokens=max_tokens,
             sampler=make_sampler(temp=float(opts.get("temperature", 0.0)))):
+        finish = getattr(response, "finish_reason", None) or finish
         chunks.append(response.text)
         send("delta", text=response.text)
     text = "".join(chunks)
@@ -73,6 +82,9 @@ def run(job, send):
     path = out_path(job, "output.txt")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
-    return {"text": text, "path": path, "context_key": key,
+    return {"text": text, "path": path, "context_key": key, "max_tokens": max_tokens, "finish": finish,
             "context_limit": limit,
+            "prompt_tps": getattr(response, "prompt_tps", None),
+            "generation_tps": getattr(response, "generation_tps", None),
+            "generation_tokens": getattr(response, "generation_tokens", None),
             "prompt_tokens": len(prompt_tokens)}

@@ -4,6 +4,7 @@ import { api } from '../api';
 import { BlindReview, Recommendations } from '../Recommendations';
 import { Empty, ErrorNote, JobFeedback, ResultMeta, SkeletonList } from '../ui';
 import { errMsg, isActive, task, usePollJob, type Job, type Model } from '../types';
+import {categories,categoryLabels} from '../../../../packages/contracts/routing';
 import { BenchmarkNotebook } from '../BenchmarkNotebook';
 
 function CalibrationSection(): React.JSX.Element {
@@ -86,12 +87,20 @@ function CalibrationSection(): React.JSX.Element {
   );
 }
 
+const exampleChecks = [
+  ['math', 'A train covers 60 miles in two hours. How many miles per hour is that? Return only the number.', '30'],
+  ['programming', 'What does this Python expression evaluate to? Return only the integer. sum(i*i for i in range(5) if i % 2)', '10'],
+  ['reasoning', 'Nina finishes before Sam. Sam finishes before Lee. Who is second? Return only their name.', 'Sam'],
+  ['translation', 'Translate the English noun “book” into Spanish. Return one lowercase word, without an article.', 'libro'],
+] as const;
+
 export function EvaluationsView(): React.JSX.Element {
   const [models, setModels] = useState<Model[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [showAllModels, setShowAllModels] = useState(false);
   const [modelFilter, setModelFilter] = useState('');
   const [prompt, setPrompt] = useState('');
+  const [category, setCategory] = useState('');
   const [expected, setExpected] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +128,7 @@ export function EvaluationsView(): React.JSX.Element {
       const j = await api<Job>(
         '/jobs',
         task('evaluation', prompt.trim(), {
-          options: { models: picked, expected: expected.trim() },
+          options: { models: picked, expected: expected.trim(), category: category || undefined },
         }),
       );
       setJobId(j.id);
@@ -158,6 +167,24 @@ export function EvaluationsView(): React.JSX.Element {
             </div>
           </div>
 
+          {!prompt && !expected && (
+            <div className="wb-row">
+              <span className="wb-hint">Try an example</span>
+              {exampleChecks.map(([topic,question,answer])=>(
+                <button key={topic} type="button" className="wb-btn wb-btn-secondary wb-btn-xs"
+                  onClick={()=>{setCategory(topic);setPrompt(question);setExpected(answer)}}>
+                  {categoryLabels[topic]}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="wb-field">
+            <span className="wb-label">Routing category</span>
+            <select className="wb-select" value={category} onChange={e=>setCategory(e.target.value)}>
+              <option value="">Detect from prompt</option>
+              {categories.filter(c=>c!=='vision').map(c=><option key={c} value={c}>{categoryLabels[c]}</option>)}
+            </select>
+          </label>
           <div className="wb-grid-2">
             <div className="wb-field">
               <label className="wb-label" htmlFor="wb-eval-prompt">Task prompt</label>

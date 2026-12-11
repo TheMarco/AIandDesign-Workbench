@@ -17,6 +17,7 @@ import {
   Wrench,
 } from '@phosphor-icons/react';
 import { api, chooseDirectory } from '../api';
+import { ModelRoutingSettings } from '../ModelRouting';
 import { StorageControls } from '../StorageControls';
 import {
   useTheme,
@@ -26,9 +27,11 @@ import {
 } from '../theme';
 import { CopyButton, ErrorNote, SkeletonList, StatusNotice, useToast } from '../ui';
 import { errMsg, type Model, type Settings } from '../types';
+import { OutputLimitField, parseOutputLimit } from '../OutputLimitField';
+import { DEFAULT_OUTPUT_TOKENS } from '../../../../packages/contracts/output-limit';
 
 type Fact = { id: string; text: string; source: string; enabled: boolean };
-type SettingsTab = 'general' | 'memory' | 'storage' | 'engine';
+type SettingsTab = 'routing' | 'general' | 'memory' | 'storage' | 'engine';
 
 function WorkspaceModeSection(): React.JSX.Element {
   const { mode, setMode } = useWorkspaceMode();
@@ -350,12 +353,15 @@ export function SettingsView(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [rootsRaw, setRootsRaw] = useState('');
+  const [limit, setLimit] = useState('');
+  const validLimit = parseOutputLimit(limit);
   const toast = useToast();
 
   useEffect(() => {
     api<Settings>('/settings')
       .then((s) => {
         setSettings(s);
+        setLimit(String(s.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS));
         setRootsRaw(s.modelRoots.join('\n'));
       })
       .catch((e) => setError(errMsg(e)));
@@ -365,7 +371,7 @@ export function SettingsView(): React.JSX.Element {
   }, []);
 
   async function save(): Promise<void> {
-    if (!settings) return;
+    if (!settings || !validLimit) return;
     const roots = rootsRaw
       .split('\n')
       .map((s) => s.trim())
@@ -374,7 +380,7 @@ export function SettingsView(): React.JSX.Element {
     setError(null);
     setSaved(false);
     try {
-      const next = await api<Settings>('/settings', { ...settings, modelRoots: roots });
+      const next = await api<Settings>('/settings', { ...settings, modelRoots: roots, maxOutputTokens: validLimit });
       setSettings(next);
       setSaved(true);
       toast.push('Settings saved', 'ok');
@@ -393,6 +399,7 @@ export function SettingsView(): React.JSX.Element {
 
   const tabs: [SettingsTab, string, React.ReactNode][] = [
     ['general', 'General', <SlidersHorizontal size={14} key="g" />],
+    ['routing', 'Routing', <Sparkle size={14} key="r" />],
     ['memory', 'Personal memory', <Brain size={14} key="m" />],
     ['storage', 'Storage & backup', <HardDrives size={14} key="s" />],
     ['engine', 'Engine & memory budget', <Cpu size={14} key="e" />],
@@ -400,7 +407,7 @@ export function SettingsView(): React.JSX.Element {
 
   return (
     <section className="wb-stack-lg" aria-label="Settings" style={{ maxWidth: 880 }}>
-      <div className="wb-segmented" role="tablist" aria-label="Settings categories" style={{ alignSelf: 'flex-start' }}>
+      <div className="wb-segmented" role="tablist" aria-label="Settings categories" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
         {tabs.map(([id, label, icon]) => (
           <button
             key={id}
@@ -422,6 +429,8 @@ export function SettingsView(): React.JSX.Element {
           <AppearanceSection />
         </div>
       )}
+
+      {tab === 'routing' && <ModelRoutingSettings />}
 
       {tab === 'memory' && <MemorySection />}
 
@@ -485,6 +494,16 @@ export function SettingsView(): React.JSX.Element {
                   ))}
                 </datalist>
               </div>
+            </div>
+
+            <div className="wb-field">
+              <OutputLimitField id="wb-default-output" value={limit}
+                onChange={value => { setLimit(value); setSaved(false); }} />
+              <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => { setLimit(String(DEFAULT_OUTPUT_TOKENS)); setSaved(false); }}>
+                Reset to {DEFAULT_OUTPUT_TOKENS.toLocaleString()}
+              </button>
             </div>
 
             <div className="wb-field">
@@ -565,7 +584,7 @@ export function SettingsView(): React.JSX.Element {
               <button
                 type="button"
                 className="wb-btn wb-btn-primary wb-btn-sm"
-                disabled={busy}
+                disabled={busy || !validLimit}
                 onClick={() => void save()}
               >
                 <Check size={14} weight="bold" />

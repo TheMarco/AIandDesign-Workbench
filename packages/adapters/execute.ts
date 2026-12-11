@@ -1,3 +1,4 @@
+import type {RouteDecision} from '../contracts/routing';
 import {fork, type ChildProcess} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {createServer} from 'node:net';
@@ -6,12 +7,13 @@ import path from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createInterface} from 'node:readline';
 import {Fault} from '../storage';
+import {chatContextSize,type OutputLimit} from '../contracts/output-limit';
 import {command,GiB,type Lease} from '../core/scheduler';
 import {Inventory,listener,localFetch,llamaBinary,lms,resourceDir,workerPython,type ExtraModel,processIdentity} from './inventory';
 export type Message={role:'system'|'user'|'assistant'|'tool';content:unknown;tool_calls?:unknown;tool_call_id?:string};
-export type RuntimeContext={signal:AbortSignal;phase:(text:string)=>void;delta:(text:string)=>void;lease:Lease;
+export type RuntimeContext={routing?:RouteDecision;signal:AbortSignal;phase:(text:string)=>void;delta:(text:string)=>void;lease:Lease;
  settings?:(options:Record<string,unknown>)=>void;timings?:(data:{promptTokensPerSecond:number|null;generationTokensPerSecond:number|null})=>void;firstToken?:()=>void};
-export type ChatResult={text:string;finish:string;tools:unknown[];usage:unknown};
+export type ChatResult={text:string;finish:string;tools:unknown[];usage:unknown;maxTokens?:number};
 type Owned={proc:ChildProcess;done:Promise<number|null>;pid:Promise<number>;diagnostic:()=>string};
 export function launch(file:string,args:string[],cwd:string,extra:Record<string,string>={}):Owned{
  const env:Record<string,string>={PATH:'/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin',HOME:process.env.HOME||'',TMPDIR:process.env.TMPDIR||'/tmp',LANG:'en_US.UTF-8',HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',DO_NOT_TRACK:'1',...extra};
@@ -37,7 +39,29 @@ export function contextBound(messages:Message[],max:number,context:number|null,e
  if(upper>(context??8192))throw new Fault('CONTEXT_TOO_LARGE','Conversation and output need up to '+upper+' tokens by the conservative byte estimate. Reduce the input or select a larger loaded context.');
  return upper;
 }
-export async function streamChat(res:Response,ctx:RuntimeContext):Promise<ChatResult>{
+export function estimateChatInput(messages:Message[],extra:unknown={}){
+ const checked=messages.map(msg=>({...msg,content:Array.isArray(msg.content)?msg.content.map((c:any)=>c.type==='image_url'?{type:'image',tokens:' '.repeat(8192)}:c):msg.content}));
+ return contextBound(checked,0,Number.MAX_SAFE_INTEGER,extra);
+}
+export function outputForContext(requested:OutputLimit,capacity:number,input:number){
+ if(input>=capacity)throw new Fault('CONTEXT_TOO_LARGE','No room remains for a reply. Start a new chat, shorten the input, or load a larger context.');
+ return requested==='max'?capacity-input:Math.min(requested,capacity-input);
+}
+
+// Ask the owned server to count its own chat template when the byte estimate
+// would shorten a reply. Older builds and multimodal prompts use the estimate.
+async function llamaInput(port:number,key:string|undefined,messages:Message[],signal:AbortSignal){
+ const post=async(route:string,body:unknown)=>(await localFetch(port,route,{
+  method:'POST',body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])
+ },key)).json();
+ try{
+  const {prompt}=await post('/apply-template',{messages});
+  if(typeof prompt!=='string')return;
+  const {tokens}=await post('/tokenize',{content:prompt,add_special:true,parse_special:true});
+  if(Array.isArray(tokens)&&tokens.length)return tokens.length;
+ }catch{signal.throwIfAborted()}
+}
+export async function streamChat(res:Response,ctx:RuntimeContext,textLimit=2**20):Promise<ChatResult>{
  if(!res.body)throw Error('Missing runtime stream.');
  const reader=res.body.getReader(),decoder=new TextDecoder();
  let buf='',text='',finish='',usage:unknown=null,terminal=false;
@@ -52,7 +76,7 @@ export async function streamChat(res:Response,ctx:RuntimeContext):Promise<ChatRe
   const c=data.choices?.[0];if(data.usage)usage=data.usage;if(!c)return;
   if(c.delta?.content||c.delta?.reasoning_content||c.delta?.tool_calls?.length)ctx.firstToken?.();
   if(c.finish_reason)finish=c.finish_reason;
-  if(typeof c.delta?.content==='string'){text+=c.delta.content;if(text.length>2**20)throw Error('Response exceeded 1 MiB.');if(!ctx.signal.aborted)ctx.delta(c.delta.content)}
+  if(typeof c.delta?.content==='string'){text+=c.delta.content;if(text.length>textLimit)throw Error('Response exceeded the size limit for this request.');if(!ctx.signal.aborted)ctx.delta(c.delta.content)}
   for(const t of c.delta?.tool_calls||[]){
     if(!Number.isInteger(t.index)||t.index<0||t.index>31)throw Error('Invalid tool index.');
     const a=calls[t.index]??={id:'',type:'function',function:{name:'',arguments:''}};a.id+=t.id||'';a.function.name+=t.function?.name||'';a.function.arguments+=t.function?.arguments||'';
@@ -69,7 +93,7 @@ export class Execution{
  constructor(private inv:Inventory){}
  ownedInstance(){const w=this.warm;return w?{binding:w.model.id,id:'workbench',instance:'workbench',owner:'workbench',state:w.active?'active':'warm',context:w.model.context,bytes:w.model.bytes,profile:w.model.launchProfile?.name,build:w.model.launchProfile?.build,fingerprint:w.model.fingerprint}:null}
  get resident(){return this.warm?.model.bytes||0}
- hasWarm(m:ExtraModel){return this.warm?.model.id===m.id&&this.warm.model.fingerprint===m.fingerprint}
+ hasWarm(m:ExtraModel){return this.warm?.model.id===m.id&&this.warm.model.fingerprint===m.fingerprint&&this.warm.model.context===m.context}
  async releaseIdle(){const w=this.warm;if(w&&!w.active){clearTimeout(w.timer);await stop(w.child);if(this.warm===w)this.warm=undefined}}
  async shutdown(){if(this.warm){this.warm.active=false;await this.releaseIdle()}}
  private async direct(m:ExtraModel,ctx:RuntimeContext){
@@ -94,7 +118,7 @@ export class Execution{
    this.warm=item;ctx.lease.resident(m.bytes);void child.done.then(()=>{if(this.warm===item)this.warm=undefined});return item;
   }catch(e){await stop(child);throw e}
  }
- async endpoint<T>(m:ExtraModel,ctx:RuntimeContext,use:(port:number,key:string|undefined,instance:string,context:number|null,external:boolean)=>Promise<T>){
+ async endpoint<T>(m:ExtraModel,ctx:RuntimeContext,use:(port:number,key:string|undefined,instance:string,context:number|null,external:boolean)=>Promise<T>,loadContext?:number){
   ctx.phase('Preparing model');
   if(m.runtime==='llama.cpp'){
    const w=await this.direct(m,ctx);const abort=()=>{if(w.child.proc.connected)w.child.proc.disconnect()};
@@ -110,7 +134,7 @@ export class Execution{
   if(!instance){
    ctx.lease.external(identity);
    let loaded:any;
-   try{loaded=await (await localFetch(this.inv.port,'/api/v1/models/load',{method:'POST',body:JSON.stringify({model:live.loadKey||live.providerKey,context_length:Math.min(m.operations.includes('vision')?16384:8192,m.context||8192),echo_load_config:true}),signal:AbortSignal.timeout(240000)},this.inv.token())).json()}
+   try{loaded=await (await localFetch(this.inv.port,'/api/v1/models/load',{method:'POST',body:JSON.stringify({model:live.loadKey||live.providerKey,context_length:Math.min(loadContext??chatContextSize(live),live.context??Infinity),echo_load_config:true}),signal:AbortSignal.timeout(240000)},this.inv.token())).json()}
    catch(e){if(!(e instanceof Fault))ctx.lease.uncertain();throw e}
    const after=(await this.inv.refresh()).find(v=>v.id===m.id&&v.identity===identity);
    const actual=after?.instances.find(i=>i.id===loaded.instance_id);
@@ -123,17 +147,37 @@ export class Execution{
   try{return await use(this.inv.port,this.inv.token(),instance.id,instance.context,true)}
   catch(e){if(!(e instanceof Fault)||e.code==='OPERATION_OUTCOME_UNKNOWN')ctx.lease.uncertain();throw e}
  }
- async chat(m:ExtraModel,messages:Message[],ctx:RuntimeContext,extra:Record<string,unknown>={},max=512){
+ async chat(m:ExtraModel,messages:Message[],ctx:RuntimeContext,extra:Record<string,unknown>={},requested:OutputLimit=512,interactive=false){
   return this.endpoint(m,ctx,async(port,key,instance,context,external)=>{
-   const checked=messages.map(msg=>({...msg,content:Array.isArray(msg.content)?msg.content.map((c:any)=>c.type==='image_url'?{type:'image',tokens:' '.repeat(8192)}:c):msg.content}));
-   contextBound(checked,max,context,extra);ctx.phase('Generating');
+   const capacity=context??8192;
+   let input=estimateChatInput(messages,extra);
+   let max:number;
+   if(interactive){
+    if(!external&&(requested==='max'||input+requested>capacity)&&messages.every(msg=>typeof msg.content==='string')){
+     input=await llamaInput(port,key,messages,ctx.signal)??input;
+    }
+    max=outputForContext(requested,capacity,input);
+   }else{
+    if(requested==='max'||input+requested>capacity)throw new Fault('CONTEXT_TOO_LARGE','Conversation and output exceed the loaded context. Reduce the input or select a larger loaded context.');
+    max=requested;
+   }
+   ctx.phase('Generating');
    // Drain external streams through their terminal event after a stop request. An aborted fetch cannot certify GPU cancellation.
-   const timeout=AbortSignal.timeout(600000);
    const sampling=m.runtime==='llama.cpp'?m.launchProfile?.sampling??{}:{};
    const params={...sampling,max_tokens:max,...extra};
    ctx.settings?.({instance,context,...sampling,max_tokens:max,...(m.projector?{projector:path.basename(m.projector)}:{}),...(m.launchProfile?{profile:m.launchProfile.name,build:m.launchProfile.build,launchArgs:m.launchProfile.launchArgs}:{})});
-   const res=await localFetch(port,'/v1/chat/completions',{method:'POST',body:JSON.stringify({model:instance,messages,stream:true,stream_options:{include_usage:true},...params}),signal:external?timeout:AbortSignal.any([ctx.signal,timeout])},key);
-   return streamChat(res,ctx);
-  });
+   const timeout=new AbortController();
+   const timer=setTimeout(()=>timeout.abort(),600000).unref();
+   try{
+    const streamContext=interactive?{...ctx,firstToken:()=>{
+     ctx.firstToken?.();
+     if(!ctx.signal.aborted)timer.refresh();
+    }}:ctx;
+    const signal=external?timeout.signal:AbortSignal.any([ctx.signal,timeout.signal]);
+    const res=await localFetch(port,'/v1/chat/completions',{method:'POST',body:JSON.stringify({model:instance,messages,stream:true,stream_options:{include_usage:true},...params}),signal},key);
+    const textLimit=interactive?Math.max(2**20,max*16):2**20;
+    return {...await streamChat(res,streamContext,textLimit),maxTokens:max};
+   }finally{clearTimeout(timer)}
+  },interactive?m.context??undefined:undefined);
  }
 }

@@ -58,7 +58,8 @@ test('auto default is 8192 ctx with default binary and no extra flags', () => wi
 
 test('validation rejects bad context, batch, kv and sampling', () => withStore((store) => {
   assert.throws(() => saveRuntimeProfile(store, profile({context: 0}) as never));
-  assert.throws(() => saveRuntimeProfile(store, profile({context: 999999}) as never));
+  assert.equal(saveRuntimeProfile(store, profile({context: 999999})).context, 999999);
+  assert.throws(() => saveRuntimeProfile(store, profile({context: 2 ** 31}) as never));
   assert.throws(() => saveRuntimeProfile(store, profile({nBatch: 0}) as never));
   assert.throws(() => saveRuntimeProfile(store, profile({cacheTypeK: 'int4'}) as never));
   assert.throws(() => saveRuntimeProfile(store, profile({sampling: {temperature: 9}}) as never));

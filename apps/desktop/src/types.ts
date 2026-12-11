@@ -1,3 +1,4 @@
+import type { OutputLimit } from '../../../packages/contracts/output-limit';
 import { useEffect, useState } from 'react';
 import { api, upload } from './api';
 import type { StudioScreen } from './UserGuide';
@@ -48,6 +49,7 @@ export interface Model {
   available: boolean;
   reason?: string;
   context: number | null;
+  maxContext?: number;
 }
 
 export const STUDIO_TOOL_IDS = [
@@ -166,6 +168,7 @@ export interface KnowledgeHit {
 
 export interface Settings {
   lmPort: number;
+  maxOutputTokens: OutputLimit;
   modelRoots: string[];
   defaultModel: string;
   managedFraction: number;

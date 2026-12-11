@@ -1,3 +1,5 @@
+import {categories} from '../../packages/contracts/routing';
+import {profiles,rateAnswer,saveRatings} from '../../packages/core/model-routing';
 import {registerOptional} from '../../packages/adapters/optional-media';
 import {type FastifyInstance} from 'fastify';
 import {z} from 'zod';
@@ -6,7 +8,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {readFileSync,writeFileSync,rmSync,existsSync,realpathSync,readdirSync,statSync,mkdirSync,createReadStream} from 'node:fs';
 import {setTimeout as wait} from 'node:timers/promises';
-import {Task} from '../../packages/contracts';
+import {OutputTokens,Task} from '../../packages/contracts';
 import {Store,Fault,digest} from '../../packages/storage';
 import {Jobs,validate} from '../../packages/core/jobs';
 import {Settings,type ExtraModel,workerPython} from '../../packages/adapters/inventory';
@@ -37,10 +39,30 @@ export function routes(app:FastifyInstance,store:Store){
  app.post(base+'/runtimes/inspect',async()=>({models:await inv.refresh(),diagnostic:inv.diagnostic}));
  app.post(base+'/runtimes/credential',async r=>{const {enabled}=z.object({enabled:z.boolean()}).strict().parse(r.body);store.set('keychain-enabled',enabled);await inv.reloadCredential();await inv.refreshAfterChange();return {connected:inv.connected}});
  app.get(base+'/settings',()=>inv.settings());
- app.post(base+'/settings',async r=>{const cfg=Settings.parse(r.body);if(cfg.modelRoots.some(v=>!path.isAbsolute(v)||v===path.parse(v).root||v===os.homedir()))throw new Fault('INVALID_ROOT','Choose specific, absolute model directories.');if(scheduler.active)throw new Fault('SERVICE_BUSY','Finish the active inference before changing runtime settings.',409);
+ app.post(base+'/settings/output-limit',r=>{
+  const {maxOutputTokens}=z.object({maxOutputTokens:OutputTokens}).strict().parse(r.body);
+  store.set('config',{...inv.settings(),maxOutputTokens});
+  return {maxOutputTokens};
+ });
+ app.post(base+'/settings',async r=>{const cfg=Settings.parse(r.body);
+   if(!Object.hasOwn(r.body as object,'maxOutputTokens'))cfg.maxOutputTokens=inv.settings().maxOutputTokens;
+   if(cfg.modelRoots.some(v=>!path.isAbsolute(v)||v===path.parse(v).root||v===os.homedir()))throw new Fault('INVALID_ROOT','Choose specific, absolute model directories.');if(scheduler.active)throw new Fault('SERVICE_BUSY','Finish the active inference before changing runtime settings.',409);
    store.set('config',cfg);await inv.refreshAfterChange();return cfg});
  app.post(base+'/scheduler/pause',r=>{scheduler.setPaused(z.object({paused:z.boolean()}).strict().parse(r.body).paused);return {paused:scheduler.paused}});
  app.post(base+'/scheduler/stop',()=>{scheduler.setPaused(true);for(const j of store.jobs())if(['running','preparing','queued'].includes(j.state))jobs.cancel(j.id);return {paused:true}});
+ app.get(base+'/routing/profiles',async()=>{await refresh;return profiles(store,inv.models)});
+ app.post(base+'/routing/profiles',async r=>{
+  const {model,ratings}=z.object({model:z.string().min(1).max(512),ratings:z.partialRecord(z.enum(categories),z.enum(['strong','weak','neutral']))}).strict().parse(r.body);
+  await refresh;saveRatings(store,inv.models,model,ratings);return {model,ratings};
+ });
+ app.post(base+'/jobs/:id/feedback',r=>{
+  const {vote}=z.object({vote:z.union([z.literal(1),z.literal(-1),z.literal(0)])}).strict().parse(r.body);
+  return rateAnswer(store,param(r),vote);
+ });
+ app.post(base+'/jobs/:id/regenerate',async r=>{
+  const {model,sessionId,idempotencyKey}=z.object({model:Task.shape.model.unwrap().min(1),sessionId:z.string().uuid(),idempotencyKey:Task.shape.idempotencyKey}).strict().parse(r.body);
+  await refresh;return jobs.regenerate(param(r),sessionId,model,idempotencyKey);
+ });
  app.post(base+'/route/preview',async r=>{await refresh;return jobs.preview(validate(r.body))});
  app.get(base+'/jobs',r=>{const {before}=z.object({before:z.string().uuid().optional()}).parse(r.query);return before?store.olderJobs(before):store.jobs()});app.post(base+'/jobs',r=>jobs.submit(r.body));
  app.post(base+'/models/probe',r=>{const {model,idempotencyKey}=z.object({model:z.string(),idempotencyKey:z.string().min(1)}).strict().parse(r.body);return jobs.submit({idempotencyKey,operation:'evaluation',prompt:'Return only the word READY.',options:{models:[model],expected:'READY'}})});

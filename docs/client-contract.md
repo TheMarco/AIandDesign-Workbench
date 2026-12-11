@@ -6,7 +6,18 @@ The desktop obtains a loopback endpoint and bearer token from its child coordina
 
 Submit `POST /api/v1/jobs` using the [Task schema](../packages/contracts/index.ts). Include an idempotency key and reuse it when retrying an uncertain submission. An identical request with the same scoped key returns its original job. Reusing a key with a different payload returns a conflict. Poll `GET /api/v1/jobs/:id` or resume the event stream at `/jobs/:id/events?after=N`. Read the timeline at `/jobs/:id/timeline`. Request a stop with `POST /jobs/:id/cancel`. A cancellation request can remain pending while a shared external process acknowledges completion.
 
+For `chat` and `vision`, set `options.maxTokens` to a positive safe integer or `"max"` for the remaining context. Omit it to use the saved default (initially 4096) at submission. Set this default through `POST /settings/output-limit` with `{"maxOutputTokens":"max"}` or an integer. `GET /settings` returns the saved value. The model context, input, memory budget and runtime configuration determine the effective limit. Successful jobs report `result.requestedMaxTokens` and the numeric `result.maxTokens` alongside `finish` and `usage`. Reasoning and visible output share this budget.
+
 Use `POST /route/preview` to inspect the chosen binding and alternatives. Use `GET /models`, `/instances`, `/recipes` and `/status` to inspect current state. `POST /runtimes/inspect` refreshes inventory. For images, `operation` is `image.generate` or `image.edit`. Supply reference artifact IDs in `assets`. `options` supports width, height, steps, seed and local caption expansion. The distilled Draw Things binding accepts up to ten reference images. Import local bytes at `POST /assets/import?name=...` and read verified outputs at `/artifacts/:id/content`.
+
+### Chat routing
+
+Set `profile` to `auto`, `fast`, `balanced` or `best`. An explicit `model` pins that binding. Preview returns `decision` for ranked text operations. A successful chat or vision run stores its actual decision under `result.routing`. An ambiguous prompt may be reclassified locally when sent. The decision includes the category, difficulty, mode, evidence summary, estimated memory and a shortlist of alternatives.
+
+- `GET /routing/profiles` returns per-binding capabilities and measurements. `POST /routing/profiles` takes `{"model":"ID","ratings":{"math":"strong"}}` and replaces that model’s ratings. Allowed values are `strong`, `neutral` and `weak`. Omit a category to use inference.
+- `POST /jobs/:id/feedback` takes `{"vote":1}` for helpful, `-1` for unhelpful or `0` to clear. Only the latest rating counts.
+- `POST /jobs/:id/regenerate` takes `model`, `sessionId` and `idempotencyKey`. It submits the same chat or vision request in a new branch excluding the original response.
+- Evaluation options and individual cases accept an optional `category` from the [routing contract](../packages/contracts/routing.ts). Measurements follow the exact model fingerprint.
 
 Structured, native and candidate decision methods use a question, choices and evidence. Rules use a literal contains condition. Optional scale and abstention labels are validated by the [decision contract](../packages/core/decisions.ts). Ordered workflow steps use the [workflow contract](../packages/core/workflow.ts). The [service routes](../apps/service/routes.ts) define installation, backup, source grants, calibrated evaluations and recommendations.
 

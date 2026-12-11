@@ -1,3 +1,4 @@
+import {chooseTextModel,type Route,type RouteContext} from '../core/model-routing';
 import {optionalMedia} from './optional-media';
 import {existsSync,readFileSync,readdirSync,statSync,realpathSync} from 'node:fs';
 import path from 'node:path';
@@ -5,16 +6,22 @@ import os from 'node:os';
 import {z} from 'zod';
 import {digest,Fault,Store} from '../storage';
 import {command,defaultHeadroom} from '../core/scheduler';
-import type {Model,Task} from '../contracts';
+import {OutputTokens,type Model,type Task} from '../contracts';
+import {DEFAULT_OUTPUT_TOKENS} from '../contracts/output-limit';
 import {studioModels} from './studio';
 import {drawModels} from './draw-things';
 import {nativeMedia} from './native-media';
 import {publishers} from './acquire';
 import {verifiedProjector} from './gguf-vision';
+import {ggufContext,mlxContext} from './model-context';
 import {resolveRuntimeProfile} from './runtime-profiles';
-export const Settings=z.object({lmPort:z.number().int().min(1).max(65535),modelRoots:z.array(z.string().max(8192)).max(32),defaultModel:z.string().max(512),managedFraction:z.number().min(.1).max(.9),headroomGiB:z.number().min(1).max(64)}).strict();
+export const Settings=z.object({
+ lmPort:z.number().int().min(1).max(65535),modelRoots:z.array(z.string().max(8192)).max(32),
+ defaultModel:z.string().max(512),maxOutputTokens:OutputTokens.default(DEFAULT_OUTPUT_TOKENS),
+ managedFraction:z.number().min(.1).max(.9),headroomGiB:z.number().min(1).max(64)
+}).strict();
 export type Settings=z.infer<typeof Settings>;
-export const defaults:Settings={lmPort:1234,modelRoots:[],defaultModel:'',managedFraction:.75,headroomGiB:defaultHeadroom(os.totalmem())};
+export const defaults:Settings=Settings.parse({lmPort:1234,modelRoots:[],defaultModel:'',managedFraction:.75,headroomGiB:defaultHeadroom(os.totalmem())});
 const home=os.homedir();
 export const resourceDir=()=>process.env.WB_RESOURCES||process.cwd();
 export function llamaBinary(){
@@ -63,10 +70,11 @@ function directModels(store:Store,roots:string[],managed:Record<string,string>={
     }
     const binary=profile?.binary;
     if(format==='GGUF'&&!binary){available=false;reason??='The selected llama.cpp build is missing.'}
-    const context=profile?.id?profile.context:projector?16384:8192;
+    const maxContext=format==='GGUF'&&!profile?.id?ggufContext(file):undefined;
+    const context=format==='MLX'?mlxContext(file)??null:profile?.id?profile.context:Math.min(projector?16384:8192,maxContext??Infinity);
     const runtimeSignature=format==='MLX'?'mlx-lm/0.32.2':binary?binary+':'+statSync(binary,{throwIfNoEntry:false})?.mtimeMs:'missing';
     const fingerprint=digest(JSON.stringify([fp,runtimeSignature,os.release(),context,...(profile?.id?[profile.signature]:[]),...(projector?[projector.revision]:[])]));
-    const name=path.basename(file);out.push({id,name,family:path.basename(dir),runtime:format==='GGUF'?'llama.cpp':'MLX',format,bytes:stats.reduce((s,f)=>s+f.size,projector?.bytes??0),providerKey:file,path:file,binary,projector:projector?.path,projectorCandidate:format==='GGUF'&&pairs.includes(name),launchProfile:profile,fingerprint,operations:format==='MLX'?['chat','candidate']:projector?['chat','decision','vision']:['chat','decision'],instances:[],available,reason,context});
+    const name=path.basename(file);out.push({id,name,family:path.basename(dir),runtime:format==='GGUF'?'llama.cpp':'MLX',format,bytes:stats.reduce((s,f)=>s+f.size,projector?.bytes??0),providerKey:file,path:file,binary,projector:projector?.path,projectorCandidate:format==='GGUF'&&pairs.includes(name),launchProfile:profile,fingerprint,operations:format==='MLX'?['chat','candidate']:projector?['chat','decision','vision']:['chat','decision'],instances:[],available,reason,context,maxContext});
   };
   if(safes.length&&entries.some(e=>e.name==='config.json')){
     const files=entries.filter(e=>e.isFile()&&/\.(safetensors|json|model|jinja)$/.test(e.name)).map(e=>path.join(dir,e.name)).sort();
@@ -131,8 +139,9 @@ export class Inventory{
   }catch(e){this.diagnostic=e instanceof Fault?e.message:'LM Studio unavailable. Start its local server, check its port, or add a local model folder.'}
   this.models=all;return all;
  }
- route(t:Task,sessionModel?:string){
+ route(t:Task,sessionModel?:string,ctx:RouteContext={}):Route{
   const need=t.operation==='decision'&&t.options.method==='candidate'?'candidate':t.operation==='decision'&&t.options.method==='native'?'native':['workflow','evaluation','knowledge','code'].includes(t.operation)?'chat':t.operation;
+  if(['chat','vision','decision'].includes(need))return chooseTextModel(this.store,this.models,t,need,this.settings(),ctx,sessionModel);
   const scores=this.store.db.prepare('SELECT fingerprint,AVG(matched) quality,AVG(elapsed) latency,COUNT(*) n FROM evaluations WHERE task=? GROUP BY fingerprint').all(t.operation==='evaluation'?'chat':need) as {fingerprint:string;quality:number;latency:number;n:number}[];
   const score=(m:ExtraModel)=>scores.find(x=>x.fingerprint===m.fingerprint);
   const pref=t.operation.startsWith('image.')&&this.models.some(m=>m.runtime==='Draw Things'&&m.available)?'drawthings:flux3-klein-distilled:'+t.operation:this.settings().defaultModel;

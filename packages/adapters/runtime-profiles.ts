@@ -22,7 +22,7 @@ export const RuntimeProfileSchema = z.object({
   name: z.string().min(1).max(80),
   modelId: z.string().min(1).max(512).nullable(),
   build: z.string().min(1).max(256),
-  context: z.number().int().min(512).max(131072),
+  context: z.number().int().min(512).max(0x7fffffff),
   nBatch: z.number().int().min(1).max(8192),
   nUbatch: z.number().int().min(1).max(8192),
   cacheTypeK: CacheType,

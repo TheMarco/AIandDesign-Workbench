@@ -35,6 +35,10 @@ import {
   useToast,
 } from '../ui';
 import { MediaOutput } from '../MediaOutput';
+import { ProfilePicker, ReplyRouting } from '../ModelRouting';
+import { modeLabels, type RouteDecision } from '../../../../packages/contracts/routing';
+import { OutputLimitField, parseOutputLimit } from '../OutputLimitField';
+import { DEFAULT_OUTPUT_TOKENS, type OutputLimit } from '../../../../packages/contracts/output-limit';
 import { RunActivity } from '../RunActivity';
 import {
   assetOf,
@@ -117,6 +121,11 @@ export function WorkbenchView({
   const [op, setOp] = useState<'chat' | 'vision' | 'knowledge' | 'code'>(initialVision ? 'vision' : 'chat');
   const [profile, setProfile] = useState<Profile>('auto');
   const [model, setModel] = useState(initialBinding ?? '');
+  const [defaultLimit, setDefaultLimit] = useState<OutputLimit>(DEFAULT_OUTPUT_TOKENS);
+  const [limit, setLimit] = useState('default');
+  const [savingLimit, setSavingLimit] = useState(false);
+  const adjustable = op === 'chat' || op === 'vision';
+  const selectedLimit = limit === 'default' ? defaultLimit : parseOutputLimit(limit);
   const [visionAsset, setVisionAsset] = useState('');
   const [sourceId, setSourceId] = useState('');
   const [preview, setPreview] = useState<RoutePreview | null>(null);
@@ -178,6 +187,29 @@ export function WorkbenchView({
   }, []);
 
   useEffect(() => {
+    let active = true;
+    void api<{ maxOutputTokens: OutputLimit }>('/settings').then(s => {
+      if (active && s.maxOutputTokens) setDefaultLimit(s.maxOutputTokens);
+    }).catch(e => { if (active) setSubmitError(errMsg(e)); });
+    return () => { active = false; };
+  }, []);
+
+  async function saveLimit(): Promise<void> {
+    if (!selectedLimit || savingLimit) return;
+    setSavingLimit(true);
+    try {
+      const saved = await api<{ maxOutputTokens: OutputLimit }>('/settings/output-limit', { maxOutputTokens: selectedLimit });
+      setDefaultLimit(saved.maxOutputTokens);
+      setLimit(current => current === limit ? 'default' : current);
+      toast.push('Default output limit saved', 'ok');
+    } catch (e) {
+      setSubmitError(errMsg(e));
+    } finally {
+      setSavingLimit(false);
+    }
+  }
+
+  useEffect(() => {
     void loadSessions();
     void loadOptions();
   }, [loadSessions, loadOptions]);
@@ -217,7 +249,7 @@ export function WorkbenchView({
   useEffect(() => {
     previewVersion.current++;
     setPreview(null);
-  }, [detail, op, prompt, model, profile, sourceId, visionAsset]);
+  }, [detail, op, prompt, model, profile, sourceId, visionAsset, selectedLimit]);
 
   // One owner for submission, synthesis and playback. A late response from an
   // earlier turn must never start audio or stop a newer turn.
@@ -260,6 +292,7 @@ export function WorkbenchView({
       if (version !== sessionVersion.current) return;
       followLatest.current = true;
       setDetail(session);
+      setLimit('default');
       setSubmitError(null);
     } catch (e) {
       if (version === sessionVersion.current) setSubmitError(errMsg(e));
@@ -272,6 +305,7 @@ export function WorkbenchView({
     followLatest.current = false;
     if (viewportRef.current) viewportRef.current.scrollTop = 0;
     setDetail(null);
+    setLimit('default');
     lastAttempt.current = null;
     clearAttachment();
     setPrompt('');
@@ -301,6 +335,16 @@ export function WorkbenchView({
     }
   }
 
+  async function regenerate(sessionId: string, id: string, model: string, idempotencyKey: string) {
+    const version = ++sessionVersion.current;
+    stopSpeaking();
+    const job = await api<Job>('/jobs/' + id + '/regenerate', { sessionId, model, idempotencyKey });
+    onJobsChanged();
+    void loadSessions();
+    if (version !== sessionVersion.current) return;
+    await openSession(job.sessionId);
+  }
+
   function buildTask(): TaskBody | null {
     const p = prompt.trim();
     if (!p) {
@@ -315,18 +359,23 @@ export function WorkbenchView({
       setSubmitError(op === 'code' ? 'Choose a Git repository root for this code task.' : 'Choose a folder to search.');
       return null;
     }
+    if (adjustable && !selectedLimit) {
+      setRoutingOpen(true);
+      setSubmitError('Enter a positive whole number for Max output tokens.');
+      return null;
+    }
     const fields = {
       profile,
       model: model || undefined,
       sessionId: detail?.id,
       ...(op === 'vision' ? { assets: [visionAsset] } : {}),
-      ...(op === 'code' || op === 'knowledge' ? { options: { sourceId } } : {}),
+      options: adjustable ? (limit === 'default' ? {} : { maxTokens: selectedLimit }) : { sourceId },
     };
     const fp = JSON.stringify({ op, p, ...fields });
     const prev = lastAttempt.current;
     const idempotencyKey = prev && prev.fp === fp ? prev.key : crypto.randomUUID();
     lastAttempt.current = { fp, key: idempotencyKey };
-    return { idempotencyKey, operation: op, prompt: p, assets: [], options: {}, ...fields };
+    return { idempotencyKey, operation: op, prompt: p, assets: [], ...fields };
   }
 
   async function doPreview(): Promise<void> {
@@ -444,6 +493,11 @@ export function WorkbenchView({
   );
   const imageAssets = (assets ?? []).filter((a) => a.mime.startsWith('image/'));
   const availableModels = (models ?? []).filter((m) => m.available);
+  const target = model ? availableModels.find(m => m.id === model) : preview?.chosen;
+  const context = target?.instances?.[0]?.context ?? target?.maxContext ?? target?.context ?? undefined;
+  const needsVision = op === 'vision' || (op === 'chat' && detail?.jobs.some(j => j.operation === 'vision' && j.state === 'completed'));
+  const chatModels = availableModels.filter(m => m.operations.includes(needsVision ? 'vision' : adjustable ? 'chat' : 'decision'));
+  const modelLabel = model ? target?.name ?? friendlyModelName(model) : profile === 'auto' ? 'Auto model' : modeLabels[profile];
   const selectedImage = imageAssets.find((a) => a.id === visionAsset);
   const selectedSource = (sources ?? []).find((s) => s.id === sourceId);
 
@@ -675,9 +729,10 @@ export function WorkbenchView({
                 )
               ) : (
                 <ol className="wb-turns">
-                  {detail.jobs.map((saved) => {
+                  {detail.jobs.map((saved, index) => {
                     const j = live?.id === saved.id ? live : saved;
                     const asset = assetOf(j);
+                    const reply = j.result as { finish?: string; requestedMaxTokens?: OutputLimit; maxTokens?: number; routing?: RouteDecision } | null;
                     return (
                       <li key={j.id} className="wb-turn" aria-live={isActive(j) ? 'polite' : undefined}>
                         <div className="wb-turn-user">
@@ -694,7 +749,7 @@ export function WorkbenchView({
                         <article className={isPower ? 'wb-turn-assistant' : 'wb-turn-calm'}>
                           <div className={isPower ? 'wb-turn-head' : 'wb-turn-calm-head'}>
                             <div className="wb-turn-model">
-                              <span>{friendlyModelName(j.model)}</span>
+                              <span>{reply?.routing?.name ?? friendlyModelName(j.model)}</span>
                               {(isPower || j.state !== 'completed') && (
                                 <span
                                   className={`wb-badge ${
@@ -727,7 +782,22 @@ export function WorkbenchView({
                               (no text output)
                             </p>
                           ) : null}
+                          {!!j.output && reply?.maxTokens && (reply.finish === 'length' || reply.requestedMaxTokens !== reply.maxTokens) && (
+                            <p className="wb-hint">
+                              {reply.finish === 'length'
+                                ? `The reply reached its ${reply.maxTokens.toLocaleString()}-token limit. Ask to continue or adjust Max output tokens in the model menu.`
+                                : `The available context allowed up to ${reply.maxTokens.toLocaleString()} output tokens.`}
+                            </p>
+                          )}
                           {j.error && <ErrorNote error={j.error} />}
+                          {['chat', 'vision'].includes(j.operation) && ['completed', 'failed'].includes(j.state) && (
+                            <ReplyRouting job={j} decision={reply?.routing} models={availableModels}
+                              needsVision={j.operation === 'vision' || reply?.routing?.category === 'vision' ||
+                                detail.jobs.slice(0,index).some(prev => prev.state === 'completed' && prev.operation === 'vision')}
+                              onRated={rated => setDetail(current => current && ({ ...current,
+                                jobs: current.jobs.map(item => item.id === rated.id ? rated : item) }))}
+                              onRegenerate={(model,key) => regenerate(detail.id,j.id,model,key)} />
+                          )}
 
                           <div className={isPower ? 'wb-turn-actions' : 'wb-turn-calm-actions'}>
                             {isActive(j) && (
@@ -825,21 +895,7 @@ export function WorkbenchView({
                   </div>
 
                   <div className="wb-row">
-                    <label className="wb-row" style={{ gap: 6, fontSize: 12, color: 'var(--ink-2)' }}>
-                      <span>Profile</span>
-                      <select
-                        className="wb-select"
-                        style={{ width: 'auto', padding: '4px 9px', fontSize: 12.25 }}
-                        value={profile}
-                        onChange={(e) => setProfile(e.target.value as Profile)}
-                        aria-label="Routing profile"
-                      >
-                        <option value="auto">Auto</option>
-                        <option value="fast">Fast</option>
-                        <option value="balanced">Balanced</option>
-                        <option value="best">Best local</option>
-                      </select>
-                    </label>
+                    <ProfilePicker profile={profile} setProfile={setProfile} pinned={!!model} />
 
                     <button
                       type="button"
@@ -848,7 +904,7 @@ export function WorkbenchView({
                       onClick={() => setRoutingOpen((v) => !v)}
                     >
                       <SlidersHorizontal size={13} />
-                      <span>{model ? friendlyModelName(model) : 'Model & routing'}</span>
+                      <span className="wb-model-label">{model ? modelLabel : 'Model & routing'}</span>
                     </button>
                   </div>
                 </div>
@@ -998,24 +1054,38 @@ export function WorkbenchView({
                       onChange={(e) => setModel(e.target.value)}
                       aria-label="Pin model"
                     >
-                      <option value="">Auto (best local match)</option>
-                      {availableModels.map((m) => (
+                      <option value="">Automatic selection</option>
+                      {model && !chatModels.some(m => m.id === model) && (
+                        <option value={model} disabled>{modelLabel} (incompatible)</option>
+                      )}
+                      {chatModels.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.name} ({m.runtime})
                         </option>
                       ))}
                     </select>
                   </label>
-                  {isPower && (
+                  {!isPower && <ProfilePicker profile={profile} setProfile={setProfile} pinned={!!model} />}
                     <button
                       type="button"
                       className="wb-btn wb-btn-secondary wb-btn-xs"
-                      disabled={previewBusy}
+                      disabled={previewBusy || (adjustable && !selectedLimit)}
                       onClick={() => void doPreview()}
                     >
                       <Compass size={13} />
                       <span>{previewBusy ? 'Checking…' : 'Preview route'}</span>
                     </button>
+                  {adjustable && (
+                    <>
+                      <OutputLimitField id="wb-chat-output" value={limit} onChange={setLimit}
+                        defaultLimit={defaultLimit} context={context} />
+                      {limit !== 'default' && selectedLimit !== defaultLimit && (
+                        <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs"
+                          disabled={savingLimit || !selectedLimit} onClick={() => void saveLimit()}>
+                          {savingLimit ? 'Saving…' : 'Use as default'}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               )}
@@ -1043,8 +1113,8 @@ export function WorkbenchView({
                     <details className="wb-meta">
                       <summary>Alternatives ({preview.alternatives.length})</summary>
                       <ul style={{ margin: 0, padding: '8px 14px 10px 26px', fontSize: 12 }}>
-                        {preview.alternatives.map((a) => (
-                          <li key={a.name}>
+                        {preview.alternatives.map((a,i) => (
+                          <li key={i}>
                             <strong>{a.name}</strong> — {a.reason}
                           </li>
                         ))}
@@ -1106,7 +1176,7 @@ export function WorkbenchView({
                     onClick={() => setRoutingOpen((v) => !v)}
                     aria-expanded={routingOpen}
                   >
-                    <span>{model ? friendlyModelName(model) : 'Auto model'}</span>
+                    <span className="wb-model-label">{modelLabel}</span>
                     <CaretDown size={11} />
                   </button>
                   <span id="wb-composer-help" className="wb-hint" style={{ marginLeft: 4 }}>
@@ -1136,7 +1206,7 @@ export function WorkbenchView({
                 <button
                   type="button"
                   className="wb-btn wb-btn-primary wb-btn-sm"
-                  disabled={submitBusy || !prompt.trim()}
+                  disabled={submitBusy || !prompt.trim() || (adjustable && !selectedLimit)}
                   onClick={() => void submit()}
                 >
                   <PaperPlaneTilt size={14} weight="fill" />
