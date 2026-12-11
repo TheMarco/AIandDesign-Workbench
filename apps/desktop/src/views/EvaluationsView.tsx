@@ -3,7 +3,8 @@ import { ChartBar, CheckSquare, Play, Sliders } from '@phosphor-icons/react';
 import { api } from '../api';
 import { BlindReview, Recommendations } from '../Recommendations';
 import { Empty, ErrorNote, JobFeedback, ResultMeta, SkeletonList } from '../ui';
-import { errMsg, task, usePollJob, type Job, type Model } from '../types';
+import { errMsg, isActive, task, usePollJob, type Job, type Model } from '../types';
+import { BenchmarkNotebook } from '../BenchmarkNotebook';
 
 function CalibrationSection(): React.JSX.Element {
   const [text, setText] = useState('');
@@ -303,6 +304,8 @@ export function EvaluationsView(): React.JSX.Element {
       </div>
 
       <BlindReview key={job?.id} job={job} />
+
+      <BenchmarkNotebook active={job ? isActive(job) : false} />
 
       <div className="wb-grid-2">
         <Recommendations refresh={job?.state} />

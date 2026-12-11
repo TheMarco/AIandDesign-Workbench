@@ -94,6 +94,10 @@ To update a clean Git checkout, quit Workbench, run `git pull --ff-only` in the 
 
 ## Common questions
 
+**Check your offline kit.** In **Models → Set up a task → Verify offline library**, choose the library folder and the tasks you plan to use. Workbench checks the pinned files, reports missing or changed components, and submits a small local run. Tasks such as transcription take a sample file. For direct image chat, choose **Chat with images using Qwen4-35B-A3B**. Setup installs the three Q4_K_M shards, matching vision projector and Apple Silicon llama.cpp runtime. The weights take about 33.5 GB. Review the memory estimate for your Mac before downloading.
+
+**See what ran.** Open a job in **Runs** for its stage, actual model, settings and memory history. **Evaluations → Performance notebook** compares recorded stages and exports selected samples as CSV, JSON or Markdown. **Connections → llama.cpp runtime profiles** saves a context size, cache format, batch size and sampling settings for the next launch. [Walk through these tasks in the guide](docs/user-guide.md#check-an-offline-library-before-travel)
+
 **Can I work offline?** Once you have the runtimes and models for a task, inference runs locally. Setup and new downloads need internet access. For web research, the guide covers a search plugin in standalone LM Studio Chat. That provider receives the search query. Workbench Chat and Code use local material. [Search the internet with a local model](docs/user-guide.md#search-the-internet-with-a-local-model)
 
 **Which features have been tried on hardware?** On an M3 Max with 128 GiB, Ideogram 4.6 Dev generated a poster and edited its lettering. MiniMax H3 generated a video from text and animated the edited poster, both with stereo sound. The same Mac also ran standalone and LM Studio chat, a repository fix, transcription, speech, waveform questions, music, and sound effects. [Try the poster recipe](docs/user-guide.md#create-or-edit-a-poster-with-ideogram-46-dev) · [Compatibility report](docs/compatibility.md)

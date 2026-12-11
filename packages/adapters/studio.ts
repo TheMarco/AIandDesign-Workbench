@@ -134,6 +134,7 @@ export async function runStudio(store:Store,t:Task,ctx:RuntimeContext,source?:st
      }
      const args=['generate','--offline','--no-download-missing','--models-dir',modelDir,'--model',tool.draw,'--prompt',t.prompt,'--output',out,
        '--width',String(t.options.width??512),'--height',String(t.options.height??512),'--steps',String(t.options.steps??(tool.id==='wan'?20:8))];
+     ctx.settings?.({width:t.options.width??512,height:t.options.height??512,steps:t.options.steps??(tool.id==='wan'?20:8),...(tool.extension==='mp4'?{frames:t.options.frames??17}:{})});
      if(t.options.seed!==undefined)args.push('--seed',String(t.options.seed));
      if(tool.extension==='mp4')args.push('--frames',String(t.options.frames??17));
      if(withSound)args.push('--cfg','1');
@@ -153,7 +154,7 @@ export async function runStudio(store:Store,t:Task,ctx:RuntimeContext,source?:st
      if(tool.id!=='search')args.push(tool.id);
      args.push('--model',dirs[0],'--input',source??input,'--output',out);
      if(tool.id==='ideogram'){
-       t.options.seed??=randomInt(2**32);
+       t.options.seed??=randomInt(2**32);ctx.settings?.({...t.options});
        args.push('--prompt',t.prompt);
        for(const key of ['width','height','steps','seed'])if(t.options[key]!==undefined)args.push('--'+key,String(t.options[key]));
      }

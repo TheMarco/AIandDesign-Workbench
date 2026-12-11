@@ -5,8 +5,10 @@ import {GiB,memoryBudget,stageEstimate,type MemoryPolicy,type Snapshot} from '..
 import {Fault} from '../storage';
 
 export const starterGGUF='Qwen/Qwen2.5-1.5B-Instruct-GGUF';
+export const visionGGUF='ggml-org/Qwen4-35B-A3B-GGUF';
 export const directChatModels:Record<string,string>={
   [starterGGUF]:'Qwen2.5 1.5B Instruct · starter chat',
+  [visionGGUF]:'Qwen4-35B-A3B · Q4_K_M with Q8 vision projector',
   'lmstudio-community/Qwen3-Coder-Next-GGUF':'Qwen3-Coder-Next · Q4_K_M coding model',
   'evalengine/decision-4b-gguf':'Decision-4B · structured decisions',
 };

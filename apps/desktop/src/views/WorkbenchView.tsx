@@ -82,13 +82,13 @@ const STARTERS: {
   },
 ];
 
-export function WorkbenchView({ onJobsChanged,initialBinding }: { initialBinding?:string; onJobsChanged: () => void }): React.JSX.Element {
+export function WorkbenchView({ onJobsChanged,initialBinding,initialVision }: { initialVision?:boolean;initialBinding?:string; onJobsChanged: () => void }): React.JSX.Element {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [sessionFilter, setSessionFilter] = useState('');
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
-  const [op, setOp] = useState<'chat' | 'vision' | 'code'>('chat');
+  const [op, setOp] = useState<'chat' | 'vision' | 'code'>(initialVision?'vision':'chat');
   const [profile, setProfile] = useState<Profile>('auto');
   const [model, setModel] = useState(initialBinding??'');
   const [visionAsset, setVisionAsset] = useState('');

@@ -15,7 +15,7 @@ import {
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
-import { api, chooseDirectory } from '../api';
+import { api, chooseDirectory,openPublisher } from '../api';
 import {
   CopyButton,
   Empty,
@@ -115,6 +115,7 @@ function CatalogCard({
   starting: boolean;
   onStart: (entry: CatalogEntry, directory: string | null) => Promise<void>;
 }): React.JSX.Element {
+  const [evidenceError,setEvidenceError]=useState<string|null>(null);
   const [confirming, setConfirming] = useState(false);
   const [customDir, setCustomDir] = useState<string | null>(null);
   const [useDefault, setUseDefault] = useState(true);
@@ -162,7 +163,13 @@ function CatalogCard({
         </span>
         <FitBadge entry={entry} />
       </div>
-      {entry.recipes.length > 0 && !entry.recipes[0].workerReady && (
+      {entry.evidence&&<div className="wb-stack-sm">
+        <span>{entry.evidence.format} · {entry.evidence.runtime}</span>
+        <span className="wb-hint">{entry.evidence.validation} · {entry.evidence.detail}</span>
+        <button className="wb-btn wb-btn-ghost wb-btn-xs" type="button" onClick={()=>void openPublisher(entry.evidence!.source).catch(e=>setEvidenceError(errMsg(e)))}>Publisher · {entry.revision.slice(0,10)}</button>
+        <ErrorNote error={evidenceError}/>
+      </div>}
+      {!entry.taskId && entry.recipes.length > 0 && !entry.recipes[0].workerReady && (
         <p className="wb-hint">Install the {entry.recipes[0].worker} worker from your source checkout with <code>sh scripts/worker-env.sh {entry.recipes[0].worker}</code>.</p>
       )}
       {(!fit || fit.status === 'unknown') && (
@@ -579,7 +586,7 @@ function CatalogSection({ refreshInventory,onTask }: { onTask:(id:string)=>void;
   );
 }
 
-export function ModelsView({onReady}:{onReady:(id:string,binding?:string)=>void}): React.JSX.Element {
+export function ModelsView({onReady}:{onReady:(id:string,binding?:string,vision?:boolean)=>void}): React.JSX.Element {
   const [setupChoice,setSetupChoice]=useState('');
   const [models, setModels] = useState<Model[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -856,6 +863,8 @@ export function ModelsView({onReady}:{onReady:(id:string,binding?:string)=>void}
                                 </dd>
                               </div>
                             </dl>
+                            {m.projectorCandidate && (m.projector?<p>Verified image projector · {m.projector.split('/').pop()}</p>:
+                              <button className="wb-btn wb-btn-secondary" disabled={busy} onClick={async()=>{setBusy(true);try{await api('/models/'+encodeURIComponent(m.id)+'/verify-projector',{});await load()}catch(e){setError(errMsg(e))}finally{setBusy(false)}}}>Verify local vision projector</button>)}
                             <Probe id={m.id} />
                           </td>
                         </tr>

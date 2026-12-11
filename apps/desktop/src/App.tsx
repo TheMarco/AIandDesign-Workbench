@@ -187,7 +187,7 @@ const VIEW_META: Record<View, { title: string; subtitle: string }> = {
 
 function AppShell(): React.JSX.Element {
   const [view, setView] = useState<StudioScreen>('workbench');
-  const [openedTask,setOpenedTask]=useState<{id:string;binding?:string}>();
+  const [openedTask,setOpenedTask]=useState<{id:string;binding?:string;vision?:boolean}>();
   const [guideOpen, setGuideOpen] = useState(false);
   const [showSetup,setShowSetup]=useState(()=>localStorage.getItem('wb-setup-dismissed')!=='yes');
   const [queueOpen, setQueueOpen] = useState(false);
@@ -217,8 +217,8 @@ function AppShell(): React.JSX.Element {
     setPaletteOpen(false);
   }, []);
 
-  const openTask = useCallback((id:string,binding?:string) => {
-    setOpenedTask({id,binding});
+  const openTask = useCallback((id:string,binding?:string,vision?:boolean) => {
+    setOpenedTask({id,binding,vision});
     navigate(id.startsWith('gguf:') ? (id.includes('decision-4b') ? 'decisions' : 'workbench') : 'media');
   }, [navigate]);
 
@@ -390,7 +390,7 @@ function AppShell(): React.JSX.Element {
             >
               {view === 'workbench' && showSetup && !guideOpen && <SetupPanel onScreen={navigate} onTopic={id=>navigate('guide',id)}
                 onDismiss={()=>{localStorage.setItem('wb-setup-dismissed','yes');setShowSetup(false)}}/>}
-              {view === 'workbench' && <WorkbenchView initialBinding={openedTask?.id.startsWith('gguf:')?openedTask.binding:undefined} onJobsChanged={refreshStatus} />}
+              {view === 'workbench' && <WorkbenchView initialVision={openedTask?.vision} initialBinding={openedTask?.id.startsWith('gguf:')?openedTask.binding:undefined} onJobsChanged={refreshStatus} />}
               {view === 'runs' && <RunsView waitingIds={status?.waitingIds} />}
               {view === 'decisions' && <DecisionsView initialBinding={openedTask?.id.includes('decision-4b')?openedTask.binding:undefined}/>}
               {view === 'media' && <MediaView initialTool={openedTask?.id} initialBinding={openedTask?.binding}/>}

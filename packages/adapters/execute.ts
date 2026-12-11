@@ -9,7 +9,8 @@ import {Fault} from '../storage';
 import {command,GiB,type Lease} from '../core/scheduler';
 import {Inventory,listener,localFetch,llamaBinary,lms,resourceDir,workerPython,type ExtraModel,processIdentity} from './inventory';
 export type Message={role:'system'|'user'|'assistant'|'tool';content:unknown;tool_calls?:unknown;tool_call_id?:string};
-export type RuntimeContext={signal:AbortSignal;phase:(text:string)=>void;delta:(text:string)=>void;lease:Lease};
+export type RuntimeContext={signal:AbortSignal;phase:(text:string)=>void;delta:(text:string)=>void;lease:Lease;
+ settings?:(options:Record<string,unknown>)=>void;timings?:(data:{promptTokensPerSecond:number|null;generationTokensPerSecond:number|null})=>void;firstToken?:()=>void};
 export type ChatResult={text:string;finish:string;tools:unknown[];usage:unknown};
 type Owned={proc:ChildProcess;done:Promise<number|null>;pid:Promise<number>;diagnostic:()=>string};
 export function launch(file:string,args:string[],cwd:string,extra:Record<string,string>={}):Owned{
@@ -44,7 +45,12 @@ export async function streamChat(res:Response,ctx:RuntimeContext):Promise<ChatRe
  function line(l:string){
   if(!l.startsWith('data:'))return;const s=l.slice(5).trim();if(s==='[DONE]'){terminal=true;return}if(!s)return;
   const data=JSON.parse(s);if(data.error)throw Error('Runtime reported a stream error.');
+  if(data.timings){
+   const speed=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:null;
+   ctx.timings?.({promptTokensPerSecond:speed(data.timings.prompt_per_second),generationTokensPerSecond:speed(data.timings.predicted_per_second)});
+  }
   const c=data.choices?.[0];if(data.usage)usage=data.usage;if(!c)return;
+  if(c.delta?.content||c.delta?.reasoning_content||c.delta?.tool_calls?.length)ctx.firstToken?.();
   if(c.finish_reason)finish=c.finish_reason;
   if(typeof c.delta?.content==='string'){text+=c.delta.content;if(text.length>2**20)throw Error('Response exceeded 1 MiB.');if(!ctx.signal.aborted)ctx.delta(c.delta.content)}
   for(const t of c.delta?.tool_calls||[]){
@@ -61,16 +67,18 @@ export async function streamChat(res:Response,ctx:RuntimeContext):Promise<ChatRe
 export class Execution{
  private warm?:{model:ExtraModel;port:number;key:string;child:Owned;timer?:NodeJS.Timeout;active:boolean};
  constructor(private inv:Inventory){}
- ownedInstance(){const w=this.warm;return w?{binding:w.model.id,instance:'workbench',owner:'workbench',state:w.active?'active':'warm',context:8192,bytes:w.model.bytes}:null}
+ ownedInstance(){const w=this.warm;return w?{binding:w.model.id,id:'workbench',instance:'workbench',owner:'workbench',state:w.active?'active':'warm',context:w.model.context,bytes:w.model.bytes,profile:w.model.launchProfile?.name,build:w.model.launchProfile?.build,fingerprint:w.model.fingerprint}:null}
  get resident(){return this.warm?.model.bytes||0}
- hasWarm(m:ExtraModel){return this.warm?.model.id===m.id}
+ hasWarm(m:ExtraModel){return this.warm?.model.id===m.id&&this.warm.model.fingerprint===m.fingerprint}
  async releaseIdle(){const w=this.warm;if(w&&!w.active){clearTimeout(w.timer);await stop(w.child);if(this.warm===w)this.warm=undefined}}
  async shutdown(){if(this.warm){this.warm.active=false;await this.releaseIdle()}}
  private async direct(m:ExtraModel,ctx:RuntimeContext){
-  if(this.warm?.model.id===m.id){clearTimeout(this.warm.timer);this.warm.active=true;return this.warm}
+  if(this.warm&&this.hasWarm(m)){clearTimeout(this.warm.timer);this.warm.active=true;return this.warm}
   await this.releaseIdle();const bin=m.binary??llamaBinary();if(!bin||!existsSync(m.path))throw new Fault('MODEL_MISSING','Reconnect the model volume and install llama-server.');
   const port=await portNumber(),key=randomBytes(32).toString('hex');
-  const child=launch(bin,['--model',m.path,'--host','127.0.0.1','--port',String(port),'--alias','workbench','--offline','--ctx-size','8192','--parallel','1','--jinja'],path.dirname(bin),{LLAMA_API_KEY:key});
+  const args=['--model',m.path,'--host','127.0.0.1','--port',String(port),'--alias','workbench','--offline','--parallel','1','--jinja',...(m.launchProfile?.id?m.launchProfile.launchArgs:['--ctx-size',String(m.context??8192)])];
+  if(m.projector)args.push('--mmproj',m.projector);
+  const child=launch(bin,args,path.dirname(bin),{LLAMA_API_KEY:key});
   child.proc.stdout!.resume();
   const item={model:m,port,key,child,active:true,timer:undefined as NodeJS.Timeout|undefined};
   try{
@@ -91,7 +99,7 @@ export class Execution{
   if(m.runtime==='llama.cpp'){
    const w=await this.direct(m,ctx);const abort=()=>{if(w.child.proc.connected)w.child.proc.disconnect()};
    ctx.signal.addEventListener('abort',abort,{once:true});
-   try{ctx.signal.throwIfAborted();return await use(w.port,w.key,'workbench',8192,false)}
+   try{ctx.signal.throwIfAborted();return await use(w.port,w.key,'workbench',w.model.context,false)}
    finally{ctx.signal.removeEventListener('abort',abort);w.active=false;if(ctx.signal.aborted)await stop(w.child);else w.timer=setTimeout(()=>this.releaseIdle().catch(()=>{}),600000).unref()}
   }
   if(m.runtime!=='LM Studio')throw Error('This runtime has no HTTP inference endpoint.');
@@ -121,7 +129,10 @@ export class Execution{
    contextBound(checked,max,context,extra);ctx.phase('Generating');
    // Drain external streams through their terminal event after a stop request. An aborted fetch cannot certify GPU cancellation.
    const timeout=AbortSignal.timeout(600000);
-   const res=await localFetch(port,'/v1/chat/completions',{method:'POST',body:JSON.stringify({model:instance,messages,stream:true,max_tokens:max,...extra}),signal:external?timeout:AbortSignal.any([ctx.signal,timeout])},key);
+   const sampling=m.runtime==='llama.cpp'?m.launchProfile?.sampling??{}:{};
+   const params={...sampling,max_tokens:max,...extra};
+   ctx.settings?.({instance,context,...sampling,max_tokens:max,...(m.projector?{projector:path.basename(m.projector)}:{}),...(m.launchProfile?{profile:m.launchProfile.name,build:m.launchProfile.build,launchArgs:m.launchProfile.launchArgs}:{})});
+   const res=await localFetch(port,'/v1/chat/completions',{method:'POST',body:JSON.stringify({model:instance,messages,stream:true,stream_options:{include_usage:true},...params}),signal:external?timeout:AbortSignal.any([ctx.signal,timeout])},key);
    return streamChat(res,ctx);
   });
  }

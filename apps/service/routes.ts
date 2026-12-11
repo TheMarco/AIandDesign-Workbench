@@ -17,6 +17,8 @@ import {CheckGrant} from '../../packages/tools/checks';
 import {fit} from '../../packages/core/calibration';
 import {registerDraw} from '../../packages/adapters/draw-things';
 import {taskSetupRoutes} from './task-setup';
+import {offlineLibraryRoutes} from './offline-library';
+import {runtimeProfileRoutes} from './runtime-profiles';
 import {catalogRoutes} from './catalog';
 import {publishers,verifyPublisher} from '../../packages/adapters/acquire';
 const param=(r:any,k='id')=>String(r.params[k]);
@@ -94,6 +96,10 @@ export function routes(app:FastifyInstance,store:Store){
   await invokeWorker(model,operation,'Component preflight',[],[],{}, {signal:AbortSignal.timeout(30000),lease:readOnlyLease,phase(){},delta(){}},store,true);
   const installed=store.setting<ExtraModel[]>('installed-recipes',[]).filter(m=>m.id!==model.id);store.set('installed-recipes',[...installed,model]);await inv.refreshAfterChange();return model;
  }
+ app.get(base+'/jobs/:id/insights',r=>jobs.insights.read(param(r)));
+ app.get(base+'/benchmarks',()=>jobs.insights.benchmarks());
+ offlineLibraryRoutes(app,jobs);
+ runtimeProfileRoutes(app,jobs);
  catalogRoutes(app,jobs,registerRecipe);
  taskSetupRoutes(app,jobs,registerRecipe);
  app.post(base+'/recipes/install',r=>{

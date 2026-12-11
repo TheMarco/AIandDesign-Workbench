@@ -11,6 +11,7 @@ import {GiB} from '../../packages/core/scheduler';
 import {acquire,verifyFile,type Publisher} from '../../packages/adapters/acquire';
 import {defaultModelDirectory} from '../../packages/adapters/catalog-fit';
 import {componentDir,studioLibrary,studioTools} from '../../packages/adapters/studio';
+import {registerVerifiedProjector,verifiedProjector} from '../../packages/adapters/gguf-vision';
 import {drawManifest,registerDraw,drawModels} from '../../packages/adapters/draw-things';
 import {resourceDir,Settings} from '../../packages/adapters/inventory';
 import {launch} from '../../packages/adapters/execute';
@@ -26,7 +27,7 @@ function ownedDir(parent:string,leaf:string){
  if(!physicalDir(file))throw Error('Choose a library with physical Workbench folders. Reconnect the drive and retry.');
  return file;
 }
-function destination(selected:string){
+export function libraryDestination(selected:string){
  if(!path.isAbsolute(selected)||!physicalDir(selected))throw Error('Choose an existing folder on a connected drive.');
  const dir=realpathSync(selected);
  if(dir==='/Volumes')throw Error('Select a drive inside Volumes.');
@@ -116,6 +117,7 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
      return existsSync(path.join(dir,'.workbench-envs','draw-things-cli'));
    }
    if(!p.parts.every(part=>part.files.every(f=>statSync(path.join(componentDir(dir,part),f.name),{throwIfNoEntry:false})?.size===f.bytes)))return false;
+   if(p.kind==='gguf'&&p.parts[0].visionPair&&!verifiedProjector(store,path.join(componentDir(dir,p.parts[0]),p.parts[0].visionPair.model)))return false;
    if(p.kind==='gguf')return existsSync(store.setting<Record<string,string>>('task-llama-servers',{})[componentDir(dir,p.parts[0])]??'')&&inv.settings().modelRoots.includes(componentDir(dir,p.parts[0]));
    if(!existsSync(path.join(dir,'.workbench-envs',p.family!,'bin/python'))||!existsSync(path.join(dir,'.workbench-envs',p.family!,'.workbench-ready')))return false;
    return p.kind!=='recipe'||p.recipes!.every(id=>store.setting<{id:string;path:string}[]>('installed-recipes',[]).some(m=>m.id===id&&m.path===componentDir(dir,p.parts[0])));
@@ -125,6 +127,7 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
    return {directory,install,tasks:(await plans()).map(p=>({id:p.id,name:p.name,group:p.group,description:p.description,bytes:p.bytes,runtime:p.runtime,
      runtimeSpace:runtimeSpace(p),ramBytes:p.ramBytes,budgetBytes:p.budgetBytes,fits:p.fits,licenses:p.licenses,destination:directory,ready:ready(p,directory),
      installed:ready(p,store.setting('task-library:'+p.id,directory)),
+     vision:!!p.parts[0]?.visionPair,
      binding:p.kind==='gguf'?inv.models.find(m=>m.available&&m.path.startsWith(componentDir(directory,p.parts[0])+path.sep))?.id:p.id==='draw:flux3'?'drawthings:flux3-klein-distilled:image.generate':p.id}))};
  }
  async function provision(p:TaskPlan,job:Install,token:string|undefined,signal:AbortSignal){
@@ -184,6 +187,7 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
        const cfg=inv.settings(),modelRoots=[...new Set([...cfg.modelRoots,dirs[0]])];
        const settings=Settings.parse({...cfg,modelRoots});store.set('config',settings);
        store.set('task-llama-servers',{...store.setting<Record<string,string>>('task-llama-servers',{}),[dirs[0]]:bin});
+       registerVerifiedProjector(store,dirs[0],p.parts[0]);
      }else{
        phase('Installing '+p.runtime+' and its dependencies');
        const uv=await runtimeArchive('uv',library,signal,line=>{job.file=line});
@@ -209,9 +213,10 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
  app.post(base+'/directory',async r=>{
    const q=z.object({directory:z.string().min(1).max(8192)}).strict().parse(r.body);
    if(controller||starting)throw new Fault('INSTALL_BUSY','Finish or cancel the current setup before changing drive.',409);
-   const dir=destination(q.directory);store.set('studio-library',dir);return snapshot();
+   const dir=libraryDestination(q.directory);store.set('studio-library',dir);return snapshot();
  });
  app.post(base+'/start',async r=>{
+   if(store.setting<{state:string}|null>('offline-library-scan',null)?.state==='scanning')throw new Fault('INSTALL_BUSY','Finish or cancel the active library verification before setup.',409);
    const q=z.object({task:z.string().max(256),accepted:z.boolean(),token:z.string().trim().min(1).max(16384).regex(/^[^\s]+$/).optional()}).strict().parse(r.body);
    if(controller||starting)throw new Fault('INSTALL_BUSY','A task is already being installed. Its progress is shown in setup.',409);
    starting=true;

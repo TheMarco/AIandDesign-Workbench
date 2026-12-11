@@ -7,7 +7,7 @@ import {Readable,Transform} from 'node:stream';
 import {Fault} from '../storage';
 import {resourceDir} from './inventory';
 type File={name:string;bytes:number;sha256?:string;gitBlob?:string;url?:string};
-export type Publisher={repo:string;revision:string;gated:boolean;license:string|null;bytes:number;files:File[]};
+export type Publisher={repo:string;revision:string;gated:boolean;license:string|null;bytes:number;files:File[];visionPair?:{model:string;projector:string}};
 export const publishers=():Record<string,Publisher>=>JSON.parse(readFileSync(path.join(resourceDir(),'recipes/publishers.json'),'utf8'));
 export async function verifyFile(name:string,f:File,signal?:AbortSignal){
  if(!existsSync(name)||!lstatSync(name).isFile()||statSync(name).size!==f.bytes)return false;

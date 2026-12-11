@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 import "./run-activity.css";
 
@@ -130,6 +130,133 @@ function isTokenDelta(e: TimelineEvent): boolean {
   return /token|delta|prefill/i.test(e.type);
 }
 
+interface InsightStage {
+  at?: string | null;
+  role?: string | null;
+  model?: string | null;
+  name?: string | null;
+  runtime?: string | null;
+  requestedModel?: string | null;
+  requestedOptions?: Record<string, unknown> | null;
+  effectiveOptions?: Record<string, unknown> | null;
+}
+
+interface InsightMemorySample {
+  at?: string | null;
+  availableBytes?: number | null;
+  reservedBytes?: number | null;
+  headroomBytes?: number | null;
+  pressure?: string | null;
+  swapBytes?: number | null;
+}
+
+interface InsightPerfSample {
+  at?: string | null;
+  model?: string | null;
+  runtime?: string | null;
+  fingerprint?: string | null;
+  runtimeBuild?: string | null;
+  profile?: string | null;
+  elapsedMs?: number | null;
+  firstTokenMs?: number | null;
+  promptTokens?: number | null;
+  generationTokens?: number | null;
+  promptTokensPerSecond?: number | null;
+  generationTokensPerSecond?: number | null;
+  peakSystemUsedBytes?: number | null;
+  warm?: boolean | null;
+  matched?: boolean | null;
+  finish?: string | null;
+}
+
+interface InsightsResponse {
+  stages?: InsightStage[] | null;
+  memory?: InsightMemorySample[] | null;
+  performance?: InsightPerfSample[] | null;
+}
+
+const UNAVAILABLE = "Unavailable";
+
+const OPTION_LABELS: Record<string, string> = {
+  num_ctx: "Context length",
+  n_ctx: "Context length",
+  num_predict: "Max tokens",
+  max_tokens: "Max tokens",
+  temperature: "Temperature",
+  top_p: "Top-p",
+  top_k: "Top-k",
+  repeat_penalty: "Repeat penalty",
+  seed: "Seed",
+  num_thread: "Threads",
+  threads: "Threads",
+  n_gpu_layers: "GPU layers",
+  gpu_layers: "GPU layers",
+  num_batch: "Batch size",
+  profile: "Profile",
+};
+
+function optionLabel(key: string): string {
+  return (
+    OPTION_LABELS[key] ??
+    key
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replace(/[._-]+/g, " ")
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase())
+  );
+}
+
+function fmtOptValue(v: unknown): string {
+  if (v === null || v === undefined) return UNAVAILABLE;
+  if (typeof v === "boolean") return v ? "On" : "Off";
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) return UNAVAILABLE;
+    return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100);
+  }
+  if (typeof v === "string") return v.trim() ? v : UNAVAILABLE;
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return UNAVAILABLE;
+  }
+}
+
+function fmtBytesShort(n: unknown): string {
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return UNAVAILABLE;
+  if (n < 1024) return `${Math.round(n)} B`;
+  const u = ["KiB", "MiB", "GiB", "TiB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(1)} ${u[i]}`;
+}
+
+function fmtMs(n: unknown): string {
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return UNAVAILABLE;
+  if (n < 1000) return `${Math.round(n)} ms`;
+  return `${(n / 1000).toFixed(2)} s`;
+}
+
+function fmtTps(n: unknown): string {
+  if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return UNAVAILABLE;
+  return `${(Math.round(n * 10) / 10).toFixed(1)} tok/s`;
+}
+
+function fmtTokens(n: unknown): string {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? String(Math.round(n)) : UNAVAILABLE;
+}
+
+function stageKey(s: InsightStage, i: number): string {
+  return `${s.at ?? ""}|${s.role ?? ""}|${s.model ?? ""}|${s.name ?? ""}|${i}`;
+}
+
+function sortedStages(stages: InsightStage[]): InsightStage[] {
+  return [...stages].sort((a, b) => String(a.at ?? "").localeCompare(String(b.at ?? "")));
+}
+
 function str(v: unknown): string | null {
   return typeof v === "string" && v.trim() ? v : null;
 }
@@ -209,14 +336,350 @@ function describeEvent(e: TimelineEvent): string | null {
   return detail ? `${titled} — ${detail}` : titled;
 }
 
+function optionRows(stage: InsightStage): { key: string; label: string; requested: string; effective: string; same: boolean }[] {
+  const req = stage.requestedOptions ?? {};
+  const eff = stage.effectiveOptions ?? {};
+  const keys = Array.from(new Set([...Object.keys(req), ...Object.keys(eff)])).sort((a, b) =>
+    optionLabel(a).localeCompare(optionLabel(b)),
+  );
+  return keys.map((key) => {
+    const requested = fmtOptValue(req[key]);
+    const effective = fmtOptValue(eff[key]);
+    return { key, label: optionLabel(key), requested, effective, same: requested === effective };
+  });
+}
+
+function MemoryChart({ samples }: { samples: InsightMemorySample[] }): ReactNode {
+  const pts = samples.filter(
+    (s) => typeof s.availableBytes === "number" || typeof s.headroomBytes === "number",
+  );
+  if (pts.length === 0) return null;
+  const W = 280;
+  const H = 64;
+  const max = Math.max(
+    1,
+    ...pts.flatMap((s) => [
+      typeof s.availableBytes === "number" && Number.isFinite(s.availableBytes) ? s.availableBytes : 0,
+      typeof s.headroomBytes === "number" && Number.isFinite(s.headroomBytes) ? s.headroomBytes : 0,
+    ]),
+  );
+  const xy = (i: number, v: number | null | undefined): [number, number] | null => {
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return null;
+    const x = pts.length === 1 ? W / 2 : (i / (pts.length - 1)) * (W - 8) + 4;
+    const y = H - 6 - (v / max) * (H - 14);
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+  };
+  // Build continuous subpaths per series (breaks on missing values).
+  const path = (pick: (s: InsightMemorySample) => number | null | undefined): string => {
+    const parts: string[] = [];
+    let open = false;
+    pts.forEach((s, i) => {
+      const p = xy(i, pick(s));
+      if (!p) {
+        open = false;
+        return;
+      }
+      parts.push(`${open ? "L" : "M"}${p[0]},${p[1]}`);
+      open = true;
+    });
+    return parts.join(" ");
+  };
+  return (
+    <svg
+      className="run-insights-chart"
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      aria-label={`Memory history: available from ${fmtBytesShort(pts[0].availableBytes)} to ${fmtBytesShort(pts[pts.length - 1].availableBytes)}, headroom from ${fmtBytesShort(pts[0].headroomBytes)} to ${fmtBytesShort(pts[pts.length - 1].headroomBytes)}. Full values follow in the table.`}
+    >
+      <path d={path((s) => s.availableBytes)} className="run-insights-series-available" fill="none" />
+      <path d={path((s) => s.headroomBytes)} className="run-insights-series-headroom" fill="none" />
+    </svg>
+  );
+}
+
+function RunInsights({ jobId, active }: { jobId: string; active: boolean }): ReactNode {
+  const [data, setData] = useState<InsightsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [unsupported, setUnsupported] = useState(false);
+
+  // Fetch once when opened; keep polling only while the run is active and
+  // the insights panel stays mounted (visible). Legacy jobs without the
+  // endpoint get one attempt and then a static "unavailable" note.
+  useEffect(() => {
+    let cancelled = false;
+    let timer = 0;
+    const fetchOnce = async () => {
+      setLoading(true);
+      try {
+        const raw = await api<InsightsResponse>(`/jobs/${encodeURIComponent(jobId)}/insights`);
+        if (cancelled) return;
+        setData(raw ?? {});
+        setError(null);
+      } catch (err) {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (/404/.test(msg)) {
+          setUnsupported(true);
+        } else {
+          setError(msg);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void fetchOnce();
+    if (active) {
+      timer = window.setTimeout(function tick() {
+        if (cancelled || unsupported) return;
+        void fetchOnce().finally(() => {
+          if (!cancelled && !unsupported) timer = window.setTimeout(tick, 2500);
+        });
+      }, 2500);
+    }
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [jobId, active, unsupported]);
+
+  if (unsupported) {
+    return <p className="run-activity-note">Run insights are unavailable for this run.</p>;
+  }
+  if (loading && !data) {
+    return <p className="run-activity-note">Loading run insights…</p>;
+  }
+  if (error && !data) {
+    return (
+      <p className="run-activity-note run-activity-error" role="alert">
+        Insights unavailable: {error}
+      </p>
+    );
+  }
+  const stages = Array.isArray(data?.stages) ? sortedStages(data.stages as InsightStage[]) : [];
+  const memory = Array.isArray(data?.memory) ? (data.memory as InsightMemorySample[]) : [];
+  const performance = Array.isArray(data?.performance) ? (data.performance as InsightPerfSample[]) : [];
+  if (!stages.length && !memory.length && !performance.length) {
+    return <p className="run-activity-note">No run insights reported yet.</p>;
+  }
+  const current = stages.length ? stages[stages.length - 1] : null;
+  const past = stages.length > 1 ? stages.slice(0, -1) : [];
+  const latestPerf = performance.length ? performance[performance.length - 1] : null;
+  const latestMem = memory.length ? memory[memory.length - 1] : null;
+  const currentRole = str(current?.role) ?? UNAVAILABLE;
+  const currentModel = str(current?.name) ?? str(current?.model) ?? UNAVAILABLE;
+  const currentRuntime = str(current?.runtime);
+
+  return (
+    <div className="run-insights">
+      {current ? (
+        <div className="run-insights-current">
+          <span className="run-insights-kicker">{active?'Current stage':'Final stage'}</span>
+          <p className="run-insights-active">
+            {currentRole} · {currentModel}
+            {currentRuntime ? <span className="run-insights-dim"> · {currentRuntime}</span> : null}
+          </p>
+          <dl className="run-insights-dl">
+            <div>
+              <dt>Requested model</dt>
+              <dd>{str(current.requestedModel) ?? UNAVAILABLE}</dd>
+            </div>
+            <div>
+              <dt>Stage model</dt>
+              <dd>{currentModel}</dd>
+            </div>
+          </dl>
+          {optionRows(current).length > 0 ? (
+            <table className="run-insights-table">
+              <caption>Requested vs effective options (latest stage)</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Option</th>
+                  <th scope="col">Requested</th>
+                  <th scope="col">Effective</th>
+                </tr>
+              </thead>
+              <tbody>
+                {optionRows(current).map((r) => (
+                  <tr key={r.key}>
+                    <th scope="row">{r.label}</th>
+                    <td>{r.requested}</td>
+                    <td>
+                      {r.effective}
+                      {r.same ? <span className="run-insights-dim"> · same</span> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="run-activity-note">No requested/effective options reported for this stage.</p>
+          )}
+        </div>
+      ) : null}
+
+      {past.length > 0 ? (
+        <details className="run-insights-past">
+          <summary>
+            Past stages <span className="run-insights-dim">({past.length})</span>
+          </summary>
+          <ol className="run-insights-past-list">
+            {past.map((s, i) => (
+              <li key={stageKey(s, i)}>
+                <span className="run-insights-dim">{str(s.at) ? formatClock(s.at as string) : "—"}</span>{" "}
+                {str(s.role) ?? UNAVAILABLE} · {str(s.model) ?? str(s.name) ?? UNAVAILABLE}
+                {str(s.runtime) ? <span className="run-insights-dim"> · {s.runtime}</span> : null}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+
+      {memory.length > 0 ? (
+        <div className="run-insights-block">
+          <h4 className="run-insights-h">Memory</h4>
+          {latestMem ? (
+            <p className="run-insights-line">
+              Available {fmtBytesShort(latestMem.availableBytes)} · headroom{" "}
+              {fmtBytesShort(latestMem.headroomBytes)} · reserved growth{" "}
+              {fmtBytesShort(latestMem.reservedBytes)} · swap {fmtBytesShort(latestMem.swapBytes)}
+              {str(latestMem.pressure) ? ` · pressure ${latestMem.pressure}` : ""}
+            </p>
+          ) : null}
+          <MemoryChart samples={memory} />
+          <div className="run-insights-legend" aria-hidden="true">
+            <span className="run-insights-swatch available" /> available
+            <span className="run-insights-swatch headroom" /> headroom
+          </div>
+          <details className="run-insights-past">
+            <summary>
+              History <span className="run-insights-dim">({memory.length} samples)</span>
+            </summary>
+            <table className="run-insights-table">
+              <caption>Sampled memory history, oldest first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Time</th>
+                  <th scope="col">Available</th>
+                  <th scope="col">Headroom</th>
+                  <th scope="col">Reserved growth</th>
+                  <th scope="col">Swap</th>
+                  <th scope="col">Pressure</th>
+                </tr>
+              </thead>
+              <tbody>
+                {memory.map((m, i) => (
+                  <tr key={`${m.at ?? ""}-${i}`}>
+                    <td>{str(m.at) ? formatClock(m.at as string) : "—"}</td>
+                    <td>{fmtBytesShort(m.availableBytes)}</td>
+                    <td>{fmtBytesShort(m.headroomBytes)}</td>
+                    <td>{fmtBytesShort(m.reservedBytes)}</td>
+                    <td>{fmtBytesShort(m.swapBytes)}</td>
+                    <td>{str(m.pressure) ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        </div>
+      ) : null}
+
+      {performance.length > 0 && latestPerf ? (
+        <div className="run-insights-block">
+          <h4 className="run-insights-h">Performance</h4>
+          <dl className="run-insights-dl run-insights-grid">
+            <div>
+              <dt>Latency</dt>
+              <dd>{fmtMs(latestPerf.elapsedMs)}</dd>
+            </div>
+            <div>
+              <dt>Time to first token</dt>
+              <dd>{fmtMs(latestPerf.firstTokenMs)}</dd>
+            </div>
+            <div>
+              <dt>Prompt throughput</dt>
+              <dd>{fmtTps(latestPerf.promptTokensPerSecond)}</dd>
+            </div>
+            <div>
+              <dt>Decode throughput</dt>
+              <dd>{fmtTps(latestPerf.generationTokensPerSecond)}</dd>
+            </div>
+            <div>
+              <dt>Tokens</dt>
+              <dd>
+                {fmtTokens(latestPerf.promptTokens)} prompt · {fmtTokens(latestPerf.generationTokens)} generated
+              </dd>
+            </div>
+            <div>
+              <dt>Peak sampled system memory</dt>
+              <dd>{fmtBytesShort(latestPerf.peakSystemUsedBytes)}</dd>
+            </div>
+            <div>
+              <dt>Cache</dt>
+              <dd>
+                {typeof latestPerf.warm === "boolean" ? (latestPerf.warm ? "Warm" : "Cold") : UNAVAILABLE}
+              </dd>
+            </div>
+            <div>
+              <dt>Matched</dt>
+              <dd>
+                {typeof latestPerf.matched === "boolean" ? (latestPerf.matched ? "Yes" : "No") : UNAVAILABLE}
+              </dd>
+            </div>
+            <div>
+              <dt>Finish</dt>
+              <dd>{str(latestPerf.finish) ?? UNAVAILABLE}</dd>
+            </div>
+            <div>
+              <dt>Profile</dt>
+              <dd>{str(latestPerf.profile) ?? UNAVAILABLE}</dd>
+            </div>
+            <div>
+              <dt>Runtime build</dt>
+              <dd>{str(latestPerf.runtimeBuild) ?? UNAVAILABLE}</dd>
+            </div>
+            <div>
+              <dt>Fingerprint</dt>
+              <dd>{str(latestPerf.fingerprint) ?? UNAVAILABLE}</dd>
+            </div>
+          </dl>
+          {performance.length > 1 ? (
+            <details className="run-insights-past">
+              <summary>
+                Past samples <span className="run-insights-dim">({performance.length - 1})</span>
+              </summary>
+              <ol className="run-insights-past-list">
+                {performance.slice(0, -1).map((p, i) => (
+                  <li key={`${p.at ?? ""}-${i}`}>
+                    <span className="run-insights-dim">{str(p.at) ? formatClock(p.at as string) : "—"}</span>{" "}
+                    {fmtMs(p.elapsedMs)} · TTFT {fmtMs(p.firstTokenMs)} ·{" "}
+                    {fmtTps(p.generationTokensPerSecond)} decode
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
+        </div>
+      ) : null}
+      {error ? (
+        <p className="run-activity-note run-activity-error" role="alert">
+          Update failed: {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function RunActivity({ job }: { job: RunActivityJob }) {
   const timelineId=useId();
+  const insightsId=useId();
   const statusKey = statusKeyOf(job.state);
   const finished = FINISHED.has(job.state.trim().toLowerCase());
   const live = !finished;
   const progress = parseStepProgress(job.phase);
 
   const [expanded, setExpanded] = useState(false);
+  const [showInsights, setShowInsights] = useState(false);
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -337,15 +800,26 @@ export function RunActivity({ job }: { job: RunActivityJob }) {
             </div>
           ) : null}
         </div>
-        <button
-          type="button"
-          className="run-activity-toggle"
-          aria-expanded={expanded}
-          aria-controls={timelineId}
-          onClick={() => setExpanded((v) => !v)}
-        >
-          {expanded ? "Hide" : "Timeline"}
-        </button>
+        <div className="run-activity-actions">
+          <button
+            type="button"
+            className="run-activity-toggle"
+            aria-expanded={expanded}
+            aria-controls={timelineId}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? "Hide" : "Timeline"}
+          </button>
+          <button
+            type="button"
+            className="run-activity-toggle"
+            aria-expanded={showInsights}
+            aria-controls={insightsId}
+            onClick={() => setShowInsights((v) => !v)}
+          >
+            {showInsights ? "Hide insights" : "Insights"}
+          </button>
+        </div>
       </div>
       {expanded ? (
         <div className="run-activity-timeline" id={timelineId} role="region" aria-label="Run timeline">
@@ -378,6 +852,11 @@ export function RunActivity({ job }: { job: RunActivityJob }) {
               Update failed: {error}
             </p>
           ) : null}
+        </div>
+      ) : null}
+      {showInsights ? (
+        <div className="run-activity-timeline" id={insightsId} role="region" aria-label="Run insights">
+          <RunInsights key={job.id} jobId={job.id} active={live} />
         </div>
       ) : null}
     </div>

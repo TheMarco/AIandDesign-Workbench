@@ -9,6 +9,9 @@ import type {Model,Task} from '../contracts';
 import {studioModels} from './studio';
 import {drawModels} from './draw-things';
 import {nativeMedia} from './native-media';
+import {publishers} from './acquire';
+import {verifiedProjector} from './gguf-vision';
+import {resolveRuntimeProfile} from './runtime-profiles';
 export const Settings=z.object({lmPort:z.number().int().min(1).max(65535),modelRoots:z.array(z.string().max(8192)).max(32),defaultModel:z.string().max(512),managedFraction:z.number().min(.1).max(.9),headroomGiB:z.number().min(1).max(64)}).strict();
 export type Settings=z.infer<typeof Settings>;
 export const defaults:Settings={lmPort:1234,modelRoots:[],defaultModel:'',managedFraction:.75,headroomGiB:defaultHeadroom(os.totalmem())};
@@ -43,8 +46,9 @@ export async function localFetch(port:number,route:string,init:RequestInit={},to
  if(!res.ok){const diagnostic=(await res.text()).slice(0,600);throw new Fault(res.status===401?'AUTH_REQUIRED':'RUNTIME_ERROR',res.status===401?'LM Studio requires a valid local API token.':('Runtime HTTP '+res.status+' '+diagnostic),502)}
  return res;
 }
-export type ExtraModel=Model&{identity?:string,variant?:string,loadKey?:string,recipe?:string,python?:string,binary?:string,workingBytes?:number};
-function directModels(roots:string[],managed:Record<string,string>={}):ExtraModel[]{
+export type ExtraModel=Model&{identity?:string,variant?:string,loadKey?:string,recipe?:string,python?:string,binary?:string,workingBytes?:number,projector?:string,projectorCandidate?:boolean,launchProfile?:ReturnType<typeof resolveRuntimeProfile>};
+function directModels(store:Store,roots:string[],managed:Record<string,string>={}):ExtraModel[]{
+ const pairs=Object.values(publishers()).flatMap(p=>p.visionPair?[p.visionPair.model]:[]);
  const out:ExtraModel[]=[];const fallback=llamaBinary();let bin=fallback;const seen=new Set<string>();let scanned=0;
  function walk(dir:string,depth:number){
   if(depth>6||seen.has(dir)||scanned>10000)return;seen.add(dir);let entries;
@@ -52,8 +56,17 @@ function directModels(roots:string[],managed:Record<string,string>={}):ExtraMode
   const safes=entries.filter(e=>e.isFile()&&e.name.endsWith('.safetensors'));
   const add=(file:string,format:string,files:string[],available:boolean,reason?:string)=>{
     const stats=files.map(f=>statSync(f));const fp=digest(JSON.stringify(files.map((f,i)=>[f,stats[i].size,stats[i].mtimeMs])));
-    const runtimeSignature=format==='MLX'?'mlx-lm/0.32.2':bin?bin+':'+statSync(bin).mtimeMs:'missing';const fingerprint=digest(JSON.stringify([fp,runtimeSignature,os.release(),8192]));
-    const name=path.basename(file);out.push({id:format+':'+fp.slice(0,24),name,family:path.basename(dir),runtime:format==='GGUF'?'llama.cpp':'MLX',format,bytes:stats.reduce((s,f)=>s+f.size,0),providerKey:file,path:file,binary:format==='GGUF'?bin:undefined,fingerprint,operations:format==='MLX'?['chat','candidate']:['chat','decision'],instances:[],available,reason,context:8192});
+    const id=format+':'+fp.slice(0,24),projector=format==='GGUF'?verifiedProjector(store,file):undefined;
+    let profile:ReturnType<typeof resolveRuntimeProfile>|undefined;
+    if(format==='GGUF'){
+      try{profile=resolveRuntimeProfile(store,id,bin)}catch(e){available=false;reason=String(e instanceof Error?e.message:e)}
+    }
+    const binary=profile?.binary;
+    if(format==='GGUF'&&!binary){available=false;reason??='The selected llama.cpp build is missing.'}
+    const context=profile?.id?profile.context:projector?16384:8192;
+    const runtimeSignature=format==='MLX'?'mlx-lm/0.32.2':binary?binary+':'+statSync(binary,{throwIfNoEntry:false})?.mtimeMs:'missing';
+    const fingerprint=digest(JSON.stringify([fp,runtimeSignature,os.release(),context,...(profile?.id?[profile.signature]:[]),...(projector?[projector.revision]:[])]));
+    const name=path.basename(file);out.push({id,name,family:path.basename(dir),runtime:format==='GGUF'?'llama.cpp':'MLX',format,bytes:stats.reduce((s,f)=>s+f.size,projector?.bytes??0),providerKey:file,path:file,binary,projector:projector?.path,projectorCandidate:format==='GGUF'&&pairs.includes(name),launchProfile:profile,fingerprint,operations:format==='MLX'?['chat','candidate']:projector?['chat','decision','vision']:['chat','decision'],instances:[],available,reason,context});
   };
   if(safes.length&&entries.some(e=>e.name==='config.json')){
     const files=entries.filter(e=>e.isFile()&&/\.(safetensors|json|model|jinja)$/.test(e.name)).map(e=>path.join(dir,e.name)).sort();
@@ -68,11 +81,11 @@ function directModels(roots:string[],managed:Record<string,string>={}):ExtraMode
     const file=path.join(dir,e.name);const shard=e.name.match(/^(.*)-(\d{5})-of-(\d{5})\.gguf$/i);
     if(shard && shard[2]!=='00001')continue;
     const files=shard?entries.filter(v=>v.isFile() && v.name.startsWith(shard[1]+'-')&&v.name.endsWith('-of-'+shard[3]+'.gguf')).map(v=>path.join(dir,v.name)).sort():[file];
-    const complete=!shard||files.length===Number(shard[3]);
-    add(file,'GGUF',files,!!bin&&complete,complete?(bin?undefined:'Install a supported local llama-server.'):'Missing GGUF shard.');
+    const complete=!shard||files.length===Number(shard[3])&&files.every((name,i)=>path.basename(name)===shard[1]+'-'+String(i+1).padStart(5,'0')+'-of-'+shard[3]+'.gguf');
+    add(file,'GGUF',files,complete,complete?undefined:'Missing GGUF shard.');
   }
  }
- for(const root of roots){bin=managed[root]?(existsSync(managed[root])?managed[root]:undefined):fallback;if(existsSync(root))walk(realpathSync(root),0)}return out;
+ for(const root of [...roots].sort((a,b)=>b.length-a.length)){bin=managed[root]?(existsSync(managed[root])?managed[root]:undefined):fallback;if(existsSync(root))walk(realpathSync(root),0)}return out;
 }
 export function workerFamily(operation:string,recipe?:string){
  return recipe==='audio.acestep-1.5'?'acestep':operation==='faster-whisper'?'transcribe':(operation==='chat'||operation==='candidate')?'mlx_text':operation.startsWith('image')?'image':'audio';
@@ -91,7 +104,7 @@ export class Inventory{
  async refresh(){return this.refreshTask??=this.discover().finally(()=>{this.refreshTask=undefined})}
  async refreshAfterChange(){if(this.refreshTask)await this.refreshTask;return this.refresh()}
  private async discover(){
-  const all=[...directModels(this.settings().modelRoots,this.store.setting('task-llama-servers',{})),...nativeMedia(),...optionalMedia(this.store),...drawModels(this.store),...studioModels(this.store).filter(m=>m.available),...this.store.setting<ExtraModel[]>('installed-recipes',[]).map(m=>({...m,available:existsSync(m.path)&&existsSync(m.python??workerPython(m.operations[0],m.recipe))}))];const cli=lms();this.connected=false;this.identity='';
+   const all=[...directModels(this.store,this.settings().modelRoots,this.store.setting('task-llama-servers',{})),...nativeMedia(),...optionalMedia(this.store),...drawModels(this.store),...studioModels(this.store).filter(m=>m.available),...this.store.setting<ExtraModel[]>('installed-recipes',[]).map(m=>({...m,available:existsSync(m.path)&&existsSync(m.python??workerPython(m.operations[0],m.recipe))}))];const cli=lms();this.connected=false;this.identity='';
   try{
     if(!cli)throw Error('LM Studio CLI missing. Install it or add a local GGUF folder.');
     const id=await listener(this.port);if(!this.token()&&this.store.setting('keychain-enabled',false))await this.reloadCredential();const [rest,localRes]=await Promise.all([localFetch(this.port,'/api/v1/models',{signal:AbortSignal.timeout(4000)},this.token()).then(r=>r.json()),command(cli,['ls','--json'],{timeout:10000,maxBuffer:8*2**20})]);

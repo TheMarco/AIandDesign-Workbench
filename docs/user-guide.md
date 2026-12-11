@@ -27,7 +27,7 @@ Use this map when deciding what to open. **Models → Operations** and **Connect
 | --- | --- | --- |
 | Chat or summarize | Workbench → Chat | LM Studio, direct GGUF with llama.cpp, or a compatible MLX text worker. |
 | Answer from documents or change code | Knowledge or Workbench → Code | Grounded answers need structured output. Code runs need tool calls or structured actions. Use a capable local LM Studio model or a compatible direct llama.cpp model. Plain text generation alone is insufficient. |
-| Describe a photo or read visible text | Workbench → Vision | A model advertising vision. The reference installation used LM Studio for this task. |
+| Describe a photo or read visible text | Workbench → Vision | A local LM Studio vision model or the verified Qwen4 GGUF and matching projector in the direct llama.cpp runtime. |
 | Generate or edit an image | Media → Create image or Edit image | Draw Things runs FLUX 3 Image Klein distilled. MFLUX is another local recipe. The ComfyUI binding supports a fixed SDXL generation graph. Image inference runs independently of LM Studio. Optional caption expansion uses a local chat model. |
 | Transcribe, listen to a clip, speak, or compose music | Media | Faster-whisper or a configured whisper.cpp for transcription, Qwen2-Audio for waveform questions, a macOS voice for speech, and separate Stable Audio music and SFX pipelines. These run without the LM Studio server. |
 | Search project files or apply a literal decision rule | Knowledge → Search or Decisions → rules | The local index or a text comparison. Neither operation needs model weights. Asking for a written answer adds a chat-model step. |
@@ -420,6 +420,26 @@ Use **structured** when you want a text model to interpret the evidence and sele
 [Open Evaluations](#screen-evaluations) · [Open Decisions](#screen-decisions)
 
 ## Running the studio
+
+### Check an offline library before travel
+
+1. Open **Models → Set up a task → Verify offline library**. Select the folder that holds the installed task files. A removable drive appears under its mounted name.
+2. Select the tasks you will need. For transcription, supply a short recording. For document processing, choose a sample page. Semantic search uses an indexed folder from Knowledge. Group tasks by input type when several need a file.
+3. Start verification. Workbench reads pinned components and checks the installed runtime and bindings. Large weights can take time to hash. After the files pass, a small inference job appears in **Runs**. The Qwen4 vision check uses a bundled two-color image.
+4. A passing row identifies the tested model. A missing shard, mismatched checksum, disconnected drive or missing input appears beside the affected task. Reconnect the library or rerun the task installer as indicated, then verify again. The verification itself works offline.
+
+### Describe a picture without LM Studio
+
+In **Models → Set up a task**, choose **Chat with images using Qwen4-35B-A3B**. Check the storage and memory estimates and choose the destination. Setup verifies the Q4_K_M shards and the matching Q8 projector against the same publisher revision. If you already keep these exact GGUF files together, add their folder to the inventory and use **Verify local vision projector** on the model.
+
+In **Workbench → Vision**, attach a PNG or JPEG and select the direct Qwen4 llama.cpp binding. Try “What colors appear on the left and right?” The automatic direct vision profile uses a 16,384-token context. The first run loads the weights. Open **Runs** to see the model, the effective context and the projector used.
+
+### Explain a slow run and compare settings
+
+1. Open the job in **Runs** and expand its activity and insights. An image job with caption expansion can show a prompt-writing stage followed by an image-rendering stage. Compare requested dimensions with the renderer settings and inspect the memory samples during a wait.
+2. Under **Connections → llama.cpp runtime profiles**, choose a direct GGUF and create a named configuration. Pick an installed build, context, batch and micro-batch sizes, KV cache types and sampling parameters. Save the configuration, select it and activate it for the model. Compare **Currently running** with **Next launch**. Run a probe or a labeled evaluation with that configuration.
+3. In **Evaluations → Performance notebook**, select two samples. Use the same prompt, expected answer and model for a settings comparison. A cold sample includes loading. A warm sample reused an instance. Time to first token and elapsed time start at admission. Prompt and decode speeds come from runtime counters when available. The memory peak is sampled system-wide and includes other applications.
+4. Export the selected rows as JSON, CSV or Markdown. JSON preserves the full sample record. Export a runtime profile separately to reproduce its launch settings on another Mac. Select a local model after import and install the same build there. Older runs can still be opened, and newly recorded stages provide the detailed measurements.
 
 ### Find results and recover a run
 

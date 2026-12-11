@@ -1,0 +1,168 @@
+{
+  "version": "b13146",
+  "archiveSha256": "e00958feecabd205a904fe6a3bab7083ec39bd47ee2915cb926d810cda1f8c32",
+  "files": [
+    {
+      "name": "libggml-base.1.2.0.dylib",
+      "bytes": 790872,
+      "sha256": "8bbf94b022d179d7d19ffd6ca6754f71187e0325c44b06c8b6c339bac19889c4"
+    },
+    {
+      "name": "libggml-base.1.dylib",
+      "target": "libggml-base.1.2.0.dylib"
+    },
+    {
+      "name": "libggml-base.dylib",
+      "target": "libggml-base.1.dylib"
+    },
+    {
+      "name": "libggml-blas.1.2.0.dylib",
+      "bytes": 58776,
+      "sha256": "4b9151acb5060111cb53a78b0e05ae12f713fb2aeb8f7932072ba4818d1e26bc"
+    },
+    {
+      "name": "libggml-blas.1.dylib",
+      "target": "libggml-blas.1.2.0.dylib"
+    },
+    {
+      "name": "libggml-blas.dylib",
+      "target": "libggml-blas.1.dylib"
+    },
+    {
+      "name": "libggml-cpu.1.2.0.dylib",
+      "bytes": 976816,
+      "sha256": "cb720993f71678fbf744a5766a91dd325e32ecf52e3c453ece89630d5d717bcd"
+    },
+    {
+      "name": "libggml-cpu.1.dylib",
+      "target": "libggml-cpu.1.2.0.dylib"
+    },
+    {
+      "name": "libggml-cpu.dylib",
+      "target": "libggml-cpu.1.dylib"
+    },
+    {
+      "name": "libggml-metal.1.2.0.dylib",
+      "bytes": 6795704,
+      "sha256": "4dda4d66400ff9be129a7ef096b04a1fa5ffd8c6aded2140b47774a1fd885f3c"
+    },
+    {
+      "name": "libggml-metal.1.dylib",
+      "target": "libggml-metal.1.2.0.dylib"
+    },
+    {
+      "name": "libggml-metal.dylib",
+      "target": "libggml-metal.1.dylib"
+    },
+    {
+      "name": "libggml-rpc.1.2.0.dylib",
+      "bytes": 266560,
+      "sha256": "bdc48989f0dd47a13a94722bbf39cff5955d1e3b472006d6707270983ae8a9dd"
+    },
+    {
+      "name": "libggml-rpc.1.dylib",
+      "target": "libggml-rpc.1.2.0.dylib"
+    },
+    {
+      "name": "libggml-rpc.dylib",
+      "target": "libggml-rpc.1.dylib"
+    },
+    {
+      "name": "libggml.1.2.0.dylib",
+      "bytes": 60016,
+      "sha256": "584c41dd68ce78b360f4e979217b1510b4b95624de2374fbec8e8db97d46980d"
+    },
+    {
+      "name": "libggml.1.dylib",
+      "target": "libggml.1.2.0.dylib"
+    },
+    {
+      "name": "libggml.dylib",
+      "target": "libggml.1.dylib"
+    },
+    {
+      "name": "libllama-batched-bench-impl.dylib",
+      "bytes": 56512,
+      "sha256": "e09f891f322b2f5ba7844003b92a8f327e47e519455e78ad75181773971b8e23"
+    },
+    {
+      "name": "libllama-bench-impl.dylib",
+      "bytes": 323304,
+      "sha256": "3ded84aa60ebf221abc411dcda144de0032269f71e01d910b5c5986df3ae0c8a"
+    },
+    {
+      "name": "libllama-cli-impl.dylib",
+      "bytes": 255224,
+      "sha256": "1aa2e0451e003960645d357c5a9b5e3532b68dcf4691ad08994caf8a2a6610fe"
+    },
+    {
+      "name": "libllama-common.1.1.1.dylib",
+      "bytes": 8523608,
+      "sha256": "32c0f951e38bd6e86d19b72b018383aea8bf7e7ae2970ee75aaae62a07376121"
+    },
+    {
+      "name": "libllama-common.1.dylib",
+      "target": "libllama-common.1.1.1.dylib"
+    },
+    {
+      "name": "libllama-common.dylib",
+      "target": "libllama-common.1.dylib"
+    },
+    {
+      "name": "libllama-completion-impl.dylib",
+      "bytes": 123584,
+      "sha256": "373fdd672eeb4269b8e6b6685a29394d909f46a2271b84e7b9ee33c3ea0b68e5"
+    },
+    {
+      "name": "libllama-fit-params-impl.dylib",
+      "bytes": 56352,
+      "sha256": "02cad045c6cbb091a1604dafc8b015fb1b56da99aea83ba2d144be4d52d689c3"
+    },
+    {
+      "name": "libllama-perplexity-impl.dylib",
+      "bytes": 156320,
+      "sha256": "38408c6c12a7c459bf03302d51fa84a84f79f6a97408a3d37152af6eeeef4ee1"
+    },
+    {
+      "name": "libllama-quantize-impl.dylib",
+      "bytes": 114912,
+      "sha256": "8cf475bf390d6ea22ee2ba9468416a0986cd54e7e18277b221c3a388b3721de0"
+    },
+    {
+      "name": "libllama-server-impl.dylib",
+      "bytes": 9808632,
+      "sha256": "9624850c88bedb2ea8bbe70e40dc1fe7d1c207afafb57e31a8aa08827b416313"
+    },
+    {
+      "name": "libllama.1.1.1.dylib",
+      "bytes": 4308864,
+      "sha256": "5393e3b7905720d2cae56166a7b9919eb08b46ef6cc2b509d3d89c3c1f49ce76"
+    },
+    {
+      "name": "libllama.1.dylib",
+      "target": "libllama.1.1.1.dylib"
+    },
+    {
+      "name": "libllama.dylib",
+      "target": "libllama.1.dylib"
+    },
+    {
+      "name": "libmtmd.1.1.1.dylib",
+      "bytes": 2263344,
+      "sha256": "99df10f0fffa87847733b8e594421ee77a53ffabb6590ea57e3f3e20918c9152"
+    },
+    {
+      "name": "libmtmd.1.dylib",
+      "target": "libmtmd.1.1.1.dylib"
+    },
+    {
+      "name": "libmtmd.dylib",
+      "target": "libmtmd.1.dylib"
+    },
+    {
+      "name": "llama-server",
+      "bytes": 49984,
+      "sha256": "4f93ed7028b726f0df2db407d81621d939c7afff92625abd48ae1bba8f74bed6"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import {RunInsights} from './run-insights';
 import {optionalExecute} from '../adapters/optional-media';
 import {z} from 'zod';
 import {drawImage} from '../adapters/draw-things';
@@ -5,6 +6,7 @@ import {checkWorkflow} from './workflow';
 import {fit,calibrated} from './calibration';
 import {readFileSync,existsSync,mkdirSync,rmSync} from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {Store,Fault,digest,canonical} from '../storage';
 import {Task,type Job} from '../contracts';
@@ -48,13 +50,14 @@ export function validate(raw:unknown){
  return t;
 }
 export class Jobs{
+ readonly insights:RunInsights;
  inv:Inventory;exec:Execution;scheduler:Scheduler;knowledge:Knowledge;
  readonly controllers=new Map<string,AbortController>();readonly tasks=new Map<string,Promise<void>>();private sessionTail=new Map<string,Promise<void>>();
  private observedAt=Date.now();
  private lastMemoryRefresh=0;
  voiceFiles=new Map<string,string>();private timer:NodeJS.Timeout;
  constructor(readonly store:Store){
-  this.inv=new Inventory(store);this.exec=new Execution(this.inv);this.knowledge=new Knowledge(store.db);
+  this.insights=new RunInsights(store);this.inv=new Inventory(store);this.exec=new Execution(this.inv);this.knowledge=new Knowledge(store.db);
   this.scheduler=new Scheduler(store,()=>this.inv.settings(),()=>this.exec.resident+this.inv.models.reduce((sum,m)=>sum+m.instances.length*m.bytes,0),async()=>{
    await this.exec.releaseIdle();
    if(Date.now()-this.lastMemoryRefresh>=5000){this.lastMemoryRefresh=Date.now();await this.inv.refresh()}
@@ -74,7 +77,7 @@ export class Jobs{
  async observe(){
   const elapsed=Date.now()-this.observedAt;this.observedAt=Date.now();
   if(elapsed>20000){await this.inv.refresh();for(const [id] of this.controllers)this.store.event(id,'runtime.recheck',{reason:'Clock gap after sleep or suspension',elapsedMs:elapsed})}
-  const snap=await memory();this.scheduler.snapshot=snap;
+  const snap=await memory();this.scheduler.snapshot=snap;this.insights.sample(snap,this.inv.settings().headroomGiB*2**30);
   if(snap.pressure==='Critical'){for(const [id] of this.controllers)if(this.store.get(id).state==='running'){this.cancel(id);break}}
   const rows=this.store.db.prepare('SELECT * FROM reservations').all() as {job:string;external:number;identity:string|null;instance:string|null}[];
   for(const row of rows){
@@ -96,7 +99,7 @@ export class Jobs{
   const t=validate(raw);if(t.operation==='audio.transcribe'&&!t.assets.length&&!voiceFile)throw new Fault('INPUT_REQUIRED','Select an audio file or record an utterance.');
   t.assets.forEach(id=>this.store.asset(id));
   const rec=this.store.submit(t,client);if(!rec.fresh)return rec.job;
-  const j=rec.job;const ctrl=new AbortController();this.controllers.set(j.id,ctrl);if(voiceFile)this.voiceFiles.set(j.id,voiceFile);
+  const j=rec.job;this.insights.request(j.id,Task.parse(raw));const ctrl=new AbortController();this.controllers.set(j.id,ctrl);if(voiceFile)this.voiceFiles.set(j.id,voiceFile);
   const timer=setTimeout(()=>ctrl.abort(new Fault('DEADLINE_EXCEEDED','The run reached its time limit.')),600000).unref();
   const prior=this.sessionTail.get(j.sessionId);
   if(prior)this.store.change(j.id,'queued','Waiting for the previous run in this session');
@@ -116,7 +119,7 @@ export class Jobs{
   this.store.change(id,'cancelling','Waiting for runtime acknowledgement');this.controllers.get(id)?.abort();return this.store.get(id);
  }
  async shutdown(){clearInterval(this.timer);for(const [id] of this.controllers)this.cancel(id);await Promise.race([Promise.allSettled([this.exec.shutdown(),...this.tasks.values()]),new Promise(r=>setTimeout(r,4500))])}
- async stage<T>(j:Job,t:Task,signal:AbortSignal,work:(m:ExtraModel,ctx:RuntimeContext)=>Promise<T>,show=false){
+ async stage<T>(j:Job,t:Task,signal:AbortSignal,work:(m:ExtraModel,ctx:RuntimeContext)=>Promise<T>,show=false,expected?:string){
   signal.throwIfAborted();if(!this.inv.models.length)await this.inv.refresh();
   const prev=this.store.history(j.sessionId).filter(x=>x.state==='completed'&&x.model).at(-1)?.model;
   const route=this.inv.route(t,prev||undefined),m=route.chosen;
@@ -127,24 +130,55 @@ export class Jobs{
   const caption=j.operation.startsWith('image.')&&t.operation==='chat';
   const context=caption?'prompt writer':m.name;
   this.store.change(j.id,'queued',(this.scheduler.paused?'Queue paused':'Waiting for a runtime slot')+' · '+context);
-  return this.scheduler.run(j.id,m.id,()=>studioWorkingBytes(t,m)??stageEstimate(m.bytes,Math.min(m.context||8192,Buffer.byteLength(t.prompt)+2048),t.operation.startsWith('image'),cold()),signal,async lease=>{
+  const role=caption?'Rewrite image prompt':t.operation.startsWith('image.')?'Render image':j.operation==='evaluation'?j.phase:t.operation;
+  const stageId=this.insights.begin(j,t,m,role),sample=()=>this.insights.sample(this.scheduler.snapshot,this.inv.settings().headroomGiB*2**30);
+  sample();
+  try{return await this.scheduler.run(j.id,m.id,()=>studioWorkingBytes(t,m)??stageEstimate(m.bytes,m.launchProfile?.id?m.launchProfile.context:Math.min(m.context||8192,Buffer.byteLength(t.prompt)+2048),t.operation.startsWith('image'),cold()),signal,async lease=>{
+   const started=performance.now(),warm=!cold();
+   let firstTokenMs:number|null=null,rates:{promptTokensPerSecond:number|null;generationTokensPerSecond:number|null}|undefined;
+   this.insights.admitted(j.id);sample();
+   const firstToken=()=>{firstTokenMs??=Math.round(performance.now()-started)};
    let pending='',last=0;const flush=()=>{if(pending){this.store.append(j.id,pending);pending='';last=Date.now()}};
-   const ctx:RuntimeContext={signal,lease,phase:s=>{
+   const ctx:RuntimeContext={signal,lease,firstToken,timings:data=>{rates=data},settings:data=>this.insights.settings(j.id,stageId,data),phase:s=>{
     if(signal.aborted)return;
     let phase=caption?(s==='Generating'?'Rewriting image prompt':'Preparing prompt writer')+' · '+m.name:s;
     if((j.operation==='workflow' && j.phase.startsWith('Workflow step ')) || (j.operation==='evaluation' && j.phase.startsWith('Evaluation step ')))phase=j.phase+' · '+phase;
     if(this.store.get(j.id).phase!==phase)this.store.change(j.id,'running',phase);
-   },delta:s=>{if(show&&!signal.aborted){pending+=s;if(Date.now()-last>120||pending.length>=4096)flush()}}};
-   ctx.phase('Preparing');try{return await work(m,ctx)}finally{flush()}
-  });
+   },delta:s=>{if(s)firstToken();if(show&&!signal.aborted){pending+=s;if(Date.now()-last>120||pending.length>=4096)flush()}}};
+   ctx.phase('Preparing');
+   let result:Record<string,any>|undefined,finish='failed';
+   try{
+    const value=await work(m,ctx);
+    result=value as Record<string,unknown>;
+    const actual=Object.fromEntries(['width','height','steps','seed','guidance','shift','duration','frames'].filter(k=>typeof result?.[k]==='number').map(k=>[k,result![k]]));
+    if(Object.keys(actual).length)ctx.settings?.(actual);
+    finish=String(result?.finish??'completed');
+    if(result&&(result.assetId||String(result.text??result.transcript??'').trim())&&!signal.aborted){
+     const recent=this.store.setting<Record<string,string>>('local-binding-checks',{});
+     const key=m.fingerprint+'@'+t.operation;
+     this.store.set('local-binding-checks',{...recent,[key]:os.arch()+' · '+Math.round(os.totalmem()/2**30)+' GiB · '+new Date().toISOString().slice(0,10)});
+    }
+    return value;
+   }finally{
+    const elapsedMs=Math.round(performance.now()-started);
+    flush();
+    // Sample pressure again after short jobs that finish between observer ticks.
+    this.scheduler.snapshot=await memory();sample();
+    this.store.event(j.id,'insight.performance',{stageId,operation:j.operation,prompt:t.prompt,role,model:m.id,name:m.name,runtime:m.runtime,
+     fingerprint:m.fingerprint,runtimeBuild:m.launchProfile?.build??null,profile:m.launchProfile?.name??null,elapsedMs,firstTokenMs,
+     promptTokens:result?.usage?.prompt_tokens??null,generationTokens:result?.usage?.completion_tokens??null,
+     promptTokensPerSecond:rates?.promptTokensPerSecond??null,generationTokensPerSecond:rates?.generationTokensPerSecond??null,
+     peakSystemUsedBytes:this.insights.peak(j.id),warm,matched:expected!==undefined&&result?String(result.text).trim()===expected.trim():null,finish:signal.aborted?'cancelled':finish});
+   }
+  })}finally{this.insights.end(j.id)}
  }
- async generate(j:Job,t:Task,messages:Message[],signal:AbortSignal,show=false,extra:Record<string,unknown>={},max=512){
+ async generate(j:Job,t:Task,messages:Message[],signal:AbortSignal,show=false,extra:Record<string,unknown>={},max=512,expected?:string){
   return this.stage(j,t,signal,async(m,ctx)=>{
    if(m.runtime==='MLX'){
     contextBound(messages,max,m.context);if(Object.keys(extra).length)throw new Fault('CAPABILITY_UNSUPPORTED','Select llama.cpp or LM Studio for schema-constrained generation.');
     const d=await invokeWorker(m,'chat',t.prompt,messages,[],{max_tokens:max},ctx,this.store);return {text:String(d.text),finish:'stop',tools:[],usage:null};
    }return this.exec.chat(m,messages,ctx,extra,max);
-  },show);
+  },show,expected);
  }
  private message(t:Task):Message {
   if(!t.assets.length)return {role:'user',content:t.prompt};
@@ -229,7 +263,7 @@ export class Jobs{
      const started=Date.now(),request={...modelTask,prompt:example.prompt,model:id};
      const prior=this.inv.models.find(m=>m.id===id);const warm=!!prior&&(this.exec.hasWarm(prior)||prior.instances.length>0);
      try{
-      const r=await this.generate(j,request,[{role:'user',content:example.prompt}],signal);
+      const r=await this.generate(j,request,[{role:'user',content:example.prompt}],signal,false,{},512,example.expected);
       const m=this.inv.models.find(v=>v.id===id)!;const elapsed=Date.now()-started,matched=r.text.trim()===example.expected.trim();
       const row={id:randomUUID(),model:id,fingerprint:m.fingerprint,matched,elapsed,output:r.text,source:example.source,expected:example.expected,prompt:example.prompt,warm,usage:r.usage};results.push(row);
       this.store.db.prepare('INSERT INTO evaluations VALUES (?,?,?,?,?,?,?,?)').run(row.id,j.id,id,m.fingerprint,'chat',Number(matched),elapsed,new Date().toISOString());

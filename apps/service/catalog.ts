@@ -1,4 +1,5 @@
 import os from 'node:os';
+import path from 'node:path';
 import {existsSync,mkdirSync,realpathSync} from 'node:fs';
 import {z} from 'zod';
 import type {FastifyInstance} from 'fastify';
@@ -6,9 +7,10 @@ import {Fault} from '../../packages/storage';
 import type {Jobs} from '../../packages/core/jobs';
 import {memoryBudget,memory} from '../../packages/core/scheduler';
 import {acquire,publishers,verifyPublisher} from '../../packages/adapters/acquire';
+import {registerVerifiedProjector} from '../../packages/adapters/gguf-vision';
 import {studioLibrary} from '../../packages/adapters/studio';
 import {taskPlans} from '../../packages/adapters/task-plans';
-import {catalogFit,defaultModelDirectory,requireCatalogFit,directChatModels} from '../../packages/adapters/catalog-fit';
+import {catalogFit,defaultModelDirectory,requireCatalogFit,directChatModels,visionGGUF} from '../../packages/adapters/catalog-fit';
 import {Settings,llamaBinary,workerFamily,workerPython} from '../../packages/adapters/inventory';
 import {catalog,operationFor} from '../../packages/adapters/workers';
 
@@ -55,15 +57,38 @@ export function catalogRoutes(app:FastifyInstance,jobs:Jobs,registerRecipe:Regis
   app.get(base+'/catalog',async()=>{
     const host=await memory(),settings=inv.settings();
     const tasks=taskPlans(host,settings);
+    const checks=store.setting<Record<string,string>>('local-binding-checks',{});
+    const verified=store.setting<string[]>('verified-recipes',[]);
     return Object.values(entries).map(({files,...p})=>{
       const matches=recipes.filter(r=>r.source.weights===p.repo);
       const directGGUF=Object.hasOwn(directChatModels,p.repo);
       const task=tasks.find(t=>t.parts.some(part=>part.repo===p.repo));
       const purpose=task?.name??(directGGUF?'Chat without LM Studio':matches.length?matches.map(r=>taskNames[operationFor(r)]||r.name).join(' / '):'Manual runtime setup');
-      return {...p,components:files.length,name:directGGUF?directChatModels[p.repo]:matches[0]?.name||p.repo.split('/').pop(),
+      const bindings=inv.models.filter(m=>matches.some(r=>r.id===m.recipe)||m.id===task?.id||
+        (m.runtime==='llama.cpp'&&files.some(f=>f.name===path.basename(m.path))&&path.basename(path.dirname(m.path))===p.repo.replaceAll('/','--')+'-'+p.revision.slice(0,12)));
+      const observed=bindings.flatMap(m=>m.operations.flatMap(op=>checks[m.fingerprint+'@'+op]?[op+' · '+checks[m.fingerprint+'@'+op]]:[]));
+      const formats=[...new Set(files.map(f=>path.extname(f.name).toLowerCase()).filter(ext=>['.gguf','.safetensors','.onnx','.pth','.pt','.bin','.ckpt','.npz','.tflite','.mlmodelc'].includes(ext)))];
+      const source=task?.licenses.find(l=>l.name.startsWith(p.repo))?.url??'https://huggingface.co/'+p.repo;
+      const evidence={format:p.visionPair?'Sharded GGUF + vision projector':formats.map(f=>f.slice(1)).join(' + ')||'Runtime components',
+        runtime:task?.runtime??'Manual runtime',source,validation:observed.length?'Ran on this Mac':bindings.some(m=>verified.includes(m.fingerprint))?'Ran on this Mac':'Publisher manifest pinned',
+        detail:observed.join(' / ')||(bindings.some(m=>verified.includes(m.fingerprint))?'A registered recipe produced output with the current fingerprint.':'Run a task to record evidence for this Mac and runtime.')};
+      if(!observed.length&&p.repo===visionGGUF&&p.revision==='a13293c9b6e09d4a3d767b3f5cad8e0b8491eb11'){
+        evidence.validation='Tested on a reference Mac';
+        evidence.detail='M3 Max, 128 GiB · llama.cpp b13146 · text and two-color image checks passed offline, December 11, 2026.';
+      }
+      return {...p,evidence,components:files.length,name:directGGUF?directChatModels[p.repo]:matches[0]?.name||p.repo.split('/').pop(),
         purpose,taskId:task?.id,fit:catalogFit({...p,files},host,settings),modelDirectory:studioLibrary(store),directGGUF,
         recipes:matches.map(r=>({id:r.id,name:r.name,worker:workerFamily(operationFor(r),r.id),workerReady:existsSync(workerPython(operationFor(r),r.id))}))};
     });
+  });
+  app.post(base+'/models/:id/verify-projector',async r=>{
+    const model=inv.models.find(m=>m.id===(r.params as {id:string}).id&&m.runtime==='llama.cpp');
+    const entry=model&&Object.values(entries).find(e=>e.visionPair?.model===path.basename(model.path));
+    if(!model||!entry)throw new Fault('UNSUPPORTED_PROJECTOR','No pinned projector matches this GGUF.');
+    const dir=path.dirname(model.path);
+    await verifyPublisher(dir,{...entry,files:entry.files.filter(f=>f.name.endsWith('.gguf'))});
+    registerVerifiedProjector(store,dir,entry);await inv.refreshAfterChange();
+    return {model:model.id,projector:entry.visionPair!.projector};
   });
   app.get(base+'/catalog/downloads',()=>[...downloads.values()].reverse());
   app.post(base+'/catalog/download',async r=>{
@@ -102,7 +127,9 @@ export function catalogRoutes(app:FastifyInstance,jobs:Jobs,registerRecipe:Regis
       return registerRecipe(q.recipeId,item.file);
     }
     if(!Object.hasOwn(directChatModels,p.repo))throw new Fault('RECIPE_MISMATCH','Choose a supported standalone chat model.');
-    if(!llamaBinary())throw new Fault('MISSING_RUNTIME','Install llama.cpp with brew install llama.cpp, then use the downloaded model.');
+    const servers=store.setting<Record<string,string>>('task-llama-servers',{});
+    const managed=Object.values(servers).find(bin=>existsSync(bin));
+    if(!llamaBinary()&&!managed)throw new Fault('MISSING_RUNTIME','Open Set up a task and choose this model to install the llama.cpp runtime.');
     await verifyPublisher(item.file,p);
     if(scheduler.active)throw new Fault('SERVICE_BUSY','Finish the active inference before adding a model folder.',409);
     const directory=realpathSync(item.file),settings=inv.settings();
@@ -111,6 +138,8 @@ export function catalogRoutes(app:FastifyInstance,jobs:Jobs,registerRecipe:Regis
       if(!config.success)throw new Fault('INVALID_ROOT','Review model roots in Settings before adding another folder. Up to 32 roots are supported.');
       store.set('config',config.data);
     }
+    if(!llamaBinary()&&managed)store.set('task-llama-servers',{...servers,[directory]:managed});
+    registerVerifiedProjector(store,directory,p);
     await inv.refreshAfterChange();return {directory};
   });
 }

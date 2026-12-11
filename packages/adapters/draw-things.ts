@@ -33,6 +33,7 @@ export async function drawImage(store:Store,m:ExtraModel,original:string,caption
  if(!drawModels(store).some(v=>v.id===m.id&&v.available))throw new Fault('PIPELINE_INCOMPLETE','Verify the Draw Things runtime and components.');
  const core=drawManifest(),bound=store.setting<{bin:string;dir:string}>('draw-things',{bin:'',dir:''});
  const width=Number(options.width??1024),height=Number(options.height??1024),seed=Number(options.seed??randomInt(0,2**32)),steps=Number(options.steps??core.settings.steps);
+ ctx.settings?.({width,height,seed,steps,guidance:1,shift:16});
  if(width%64||height%64)throw new Fault('INVALID_DIMENSIONS','Draw Things image dimensions must be multiples of 64.');
  const tmp=mkdtempSync(path.join(store.dir,'worker-'));
  try{

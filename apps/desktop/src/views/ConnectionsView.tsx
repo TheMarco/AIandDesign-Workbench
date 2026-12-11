@@ -13,6 +13,7 @@ import {
 } from '@phosphor-icons/react';
 import { api, chooseDirectory, configureCredential } from '../api';
 import { LocalBindings } from '../LocalControls';
+import { RuntimeProfiles } from '../RuntimeProfiles';
 import { Empty, ErrorNote, JobFeedback, SkeletonList, StatusNotice, useToast } from '../ui';
 import { errMsg, usePollJob, type Job, type Model, type Recipe } from '../types';
 
@@ -460,6 +461,8 @@ export function ConnectionsView({ onChanged }: { onChanged: () => void }): React
       </div>
 
       <LocalBindings onDone={load} />
+
+      <RuntimeProfiles models={models} onChanged={load} />
 
       <div className="wb-grid-2">
         <RecipeInstall onDone={load} />

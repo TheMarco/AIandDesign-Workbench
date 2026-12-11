@@ -2,6 +2,10 @@
 
 Verified on December 10, 2026 on an Apple M3 Max MacBook Pro with 128 GiB unified memory, arm64 macOS 27.0.1 (26A434). The packaged local build is 123 MiB. Node 22.23.4, pnpm 11.2.2, Rust 1.94, Tauri 2.13 and better-sqlite3 12.6.2 are pinned in the repository. The final TypeScript check, 16 automated tests, arm64 bundle build and deep strict signature verification passed. The signature is ad hoc. Developer ID distribution and notarization require a distribution identity.
 
+## Direct Qwen4 vision on Apple Silicon
+
+On December 11, 2026, the M3 Max with 128 GiB ran the three Q4_K_M shards and Q8_0 projector from publisher revision `a13293c9b6e09d4a3d767b3f5cad8e0b8491eb11` using the managed arm64 llama.cpp build b13146. The coordinator and its subprocesses could access loopback only. With a 16,384-token context, a cold chat run answered 7 + 4 with “11” in 10.56 seconds. A warm vision run identified the two panels in the shipped verification image as “Red, Blue” in 1.94 seconds. These are individual end-to-end observations. The task verifier separately checked the weights and completed the image smoke job. [Pinned publisher files](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/a13293c9b6e09d4a3d767b3f5cad8e0b8491eb11)
+
 ## Image workflow
 
 Draw Things desktop 26.1123.0 has its model folder in a user-selected local folder and FLUX.3 [klein] 5.6B selected. Workbench uses the official native CLI v26.1128.0. The distilled Q8P checkpoint, Qwen 3 VL encoder and FLUX VAE sum to 10,483,296,256 bytes. All three SHA-256 hashes, the CLI hash and native specification appear in [the manifest](../recipes/draw-things.json). The desktop and the workbench share those weights. Image tasks default to this binding. Other image engines can be selected explicitly.

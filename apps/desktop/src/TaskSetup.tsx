@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, chooseDirectory, openPublisher } from './api';
 import { errMsg, fmtBytes } from './types';
 import { ErrorNote } from './ui';
+import { OfflineLibrary } from './OfflineLibrary';
 
 interface TaskLicense {
   name: string;
@@ -24,6 +25,7 @@ interface SetupTask {
   destination: string;
   runtimeSpace: number;
   binding?: string;
+  vision?:boolean;
 }
 
 type InstallState = 'installing' | 'ready' | 'failed' | 'cancelled' | 'access';
@@ -48,7 +50,7 @@ interface SetupResponse {
 
 const selectedKey = 'wb-task-setup-selected';
 
-export function TaskSetup({ onReady,initialChoice }: { initialChoice?:string;onReady: (id: string, binding?: string) => void }) {
+export function TaskSetup({ onReady,initialChoice }: { initialChoice?:string;onReady: (id: string, binding?: string,vision?:boolean) => void }) {
   const [data, setData] = useState<SetupResponse | null>(null);
   const [choice, setChoice] = useState(() => initialChoice || sessionStorage.getItem(selectedKey) || '');
   const [accepted, setAccepted] = useState(false);
@@ -144,12 +146,13 @@ export function TaskSetup({ onReady,initialChoice }: { initialChoice?:string;onR
         {current.error && <p>{current.error}</p>}
       </div>}
       <div className="wb-row">
-        {selected.ready ? <><span className="wb-badge ok">Ready</span><button className="wb-btn wb-btn-primary" onClick={() => onReady(selected.id, selected.binding)}>Open task</button></>
+        {selected.ready ? <><span className="wb-badge ok">Ready</span><button className="wb-btn wb-btn-primary" onClick={() => onReady(selected.id, selected.binding,selected.vision)}>Open task</button></>
          : active ? <button className="wb-btn" disabled={working} onClick={() => void act(async () => {await api('/task-setup/cancel',{id:data.install!.id});await load();})}>Cancel setup</button>
          : <button className="wb-btn wb-btn-primary" disabled={working || !selected.fits || !accepted || (gated.length > 0 && !token.trim())} onClick={() => void act(install)}>
             {working ? 'Starting…' : current ? 'Retry setup' : 'Install task'}</button>}
         {!selected.fits && <span className="wb-hint">Choose a smaller task for this Mac.</span>}
       </div>
+      <OfflineLibrary initialTask={selected.id} tasks={data.tasks.map(t => ({ id: t.id, name: t.name }))} />
     </>}
   </section>;
 }

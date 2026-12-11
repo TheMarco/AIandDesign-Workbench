@@ -32,6 +32,8 @@ export interface TaskBody {
 }
 
 export interface Model {
+  projectorCandidate?:boolean;
+  projector?:string;
   id: string;
   family: string;
   name: string;
@@ -187,6 +189,7 @@ export interface CatalogRecipe {
 }
 
 export interface CatalogEntry {
+  evidence?:{format:string;runtime:string;source:string;validation:string;detail:string};
   taskId?:string;
   repo: string;
   revision: string;
