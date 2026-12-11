@@ -12,6 +12,7 @@ Draw Things desktop 26.1123.0 has its model folder in a user-selected local fold
 | Single-reference edit, job `19440d56-71af-41e9-849f-87fa16393d1c` | Blue glaze with the same framing, handle and lighting. The edit records the original asset ID and SHA-256. [PNG](guide-images/flux3-edit.png) |
 | Independent vision check, job `bb3c9ef2-675e-445f-a2aa-4dd7746c3bd0` | The local Bonsai 27B 2-bit vision model received the edited PNG and answered “Blue.” This model needed more than 512 output tokens to produce a final answer. |
 | MFLUX 0.24.0 | FLUX.2 Klein 4B generated and edited a separate cup at 256 × 256 and four steps. |
+| Ideogram 4.6 Dev (BF16, Metal) | Generated a 512 × 512 “NIGHT SWIM” poster in 12 steps. A second run used the first PNG as a reference, changed the title to “DEEP WATER,” and preserved the pool illustration and color palette. |
 | Private ComfyUI `c194dd00cd42aa18d9dbf27d977bf6b85d9ea565` | AlbedoBase XL v2 produced a 512 × 512 PNG at six steps using a fixed SDXL graph, private database and local checkpoint. Job `36119b65-321b-4441-a4ff-0f8895939833`. |
 
 On the validation installation, automatic routing selected the same native edit binding and job `abea5927-6bef-4978-8774-12daeb88eec2` completed with its default 16 steps. The original and edited assets are pictured in the linked guide examples.
@@ -34,6 +35,7 @@ During the first ComfyUI check its legacy migration renamed the existing `app/us
 | ACE-Step 1.5 Turbo | Generated a 45-second song through the desktop job queue. Local waveform transcription recovered the opening English verse. |
 | Real-ESRGAN x4plus | Enlarged the 256 × 256 mug to a 1024 × 1024 PNG through Media. |
 | LTX-2.3 Distilled 1.1 | Rendered 49 frames at 512 × 320 and 25 fps on the M3 Max. The MP4 contained H.264 video and non-silent 48 kHz stereo AAC. Setup still reported Ready after rendering. |
+| MiniMax H3 (Draw Things) | From text, rendered a 39-frame drum clip at 704 × 448 and 24 fps. With the edited Ideogram poster as its opening frame, rendered a 22-frame clip at 512 × 512. Both MP4s contained H.264 video and non-silent 32 kHz stereo AAC. |
 | DeepFilterNet3 | Cleaned a spoken phrase mixed with pink noise and returned a 48 kHz WAV with the original duration. |
 | Local clients | Codex CLI 0.163.0 completed a Responses tool/result round trip and printed WORKBENCH_READY. Exclusive direct mode returned DIRECT_READY. A conflicting speech job queued and ran after release. A maintained MCP client listed eight tools, submitted the speech job, disconnected, reconnected and read 4,096 of 59,072 audio bytes. Flint did not consistently choose the optional MCP tool from a natural-language instruction. |
 

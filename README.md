@@ -6,6 +6,12 @@ A free, open-source Mac app for working with local AI models. Ask questions abou
 
 [Install on your Mac](#install-from-source-on-an-apple-silicon-mac) · [Choose a chat model](#choose-how-to-run-chat) · [Browse the user guide](docs/user-guide.md) · [Read the license](LICENSE)
 
+## Why I built Workbench
+
+I built Workbench because I want to keep running AI on my own computer, even if a future government restricts access to local or open-source AI. A year from now, I want to be able to plug in a drive, open a model I’ve already set up, and use it again offline.
+
+Workbench puts the model weights and the runtime that can read them on the drive you choose. The recipes live inside the app, so when I’ve forgotten how to edit an image or transcribe a recording, the instructions are still there. I published the source so you can build and keep a setup of your own.
+
 ## What you can do
 
 | Task | How it works |
@@ -13,6 +19,7 @@ A free, open-source Mac app for working with local AI models. Ask questions abou
 | Chat with your files | Add a project folder in **Knowledge**, search it, or ask a model for an answer with citations. In **Workbench**, continue or branch a conversation. A vision model can also describe an image. |
 | Fix code with an agent | Give **Code** a repository and a task. It edits an isolated Git worktree and can run project checks you approve. Inspect the diff before applying it. [Walk through a multi-file change](docs/user-guide.md#implement-a-feature-across-files) |
 | Generate and edit images | Create an image from a prompt or edit an existing photo in **Media**. Export the result or open it in Blender as a modeling reference. [Use an image in Blender](docs/user-guide.md#use-a-generated-image-as-a-reference-in-blender) |
+| Make video with sound | In **Media → Studio tools**, describe a shot or choose a still image for the opening frame. MiniMax H3 and LTX-2.3 produce an MP4 with synchronized sound. [Animate a still with MiniMax H3](docs/user-guide.md#animate-a-still-with-minimax-h3) |
 | Work with voice and sound | Dictate an editable transcript, ask about a recording, synthesize speech, or generate music and sound effects. [Turn a recording into a spoken recap](docs/user-guide.md#turn-a-recording-into-a-spoken-recap) |
 | Automate a repeatable task | Chain steps in **Workflows** or use **Decisions** to classify an input and decide whether a later step should run. In **Evaluations**, compare models on examples from your own work. [Build a workflow with a decision](docs/user-guide.md#build-a-workflow-with-a-decision) |
 | See progress and find outputs | Open **Runs** to see queued jobs, memory waits, stages, and results. Draw Things reports sampling steps. Open a finished run to preview its output or repeat it with the saved settings. [Find results and recover a run](docs/user-guide.md#find-results-and-recover-a-run) |
@@ -63,7 +70,7 @@ Open **Models → Set up a task**, choose **Chat locally with a small Qwen model
 
 1. Open **Workbench → Choose a task and install its models**, or go directly to **Models → Set up a task**.
 2. Choose the result you want and click **Choose drive or folder…**. Each task lists its weights, runtime, disk allowance and estimated RAM alongside this Mac’s budget. Choosing the top level of a removable drive creates an **AIandDesign-Workbench** folder on it.
-3. Review the publisher terms. For a restricted model, open its publisher page from setup, sign in and request access. Once approved, create a Hugging Face read token that can read public gated models and paste it into Workbench. The coordinator uses it for this install and keeps it out of the saved history.
+3. Review the publisher terms in Setup. For models gated on Hugging Face, such as Ideogram 4.6 Dev, follow the publisher link and request access. Once approved, paste a read token with access to public gated models into Workbench. Workbench uses it for this install only. MiniMax H3 downloads without a token. Check that its territorial license covers your use before installing.
 4. Click **Install task**. Leave Workbench open to follow downloads, verification, runtime installation and registration. If interrupted, reconnect the same drive and choose **Retry setup**. When the task shows **Ready**, click **Open task**.
 
 | What you can set up | Examples |
@@ -89,7 +96,7 @@ To update a clean Git checkout, quit Workbench, run `git pull --ff-only` in the 
 
 **Can I work offline?** Once you have the runtimes and models for a task, inference runs locally. Setup and new downloads need internet access. For web research, the guide covers a search plugin in standalone LM Studio Chat. That provider receives the search query. Workbench Chat and Code use local material. [Search the internet with a local model](docs/user-guide.md#search-the-internet-with-a-local-model)
 
-**Which features have been tried on hardware?** The reference system was an M3 Max with 128 GiB. It ran standalone and LM Studio chat, a repository fix, image generation and editing, transcription, speech, waveform questions, music, and sound effects. The compatibility report lists the models, observed results, and areas still awaiting hardware testing. [Compatibility report](docs/compatibility.md)
+**Which features have been tried on hardware?** On an M3 Max with 128 GiB, Ideogram 4.6 Dev generated a poster and edited its lettering. MiniMax H3 generated a video from text and animated the edited poster, both with stereo sound. The same Mac also ran standalone and LM Studio chat, a repository fix, transcription, speech, waveform questions, music, and sound effects. [Try the poster recipe](docs/user-guide.md#create-or-edit-a-poster-with-ideogram-46-dev) · [Compatibility report](docs/compatibility.md)
 
 ## Storage and recovery
 
