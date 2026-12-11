@@ -1,3 +1,4 @@
+import { TaskSetup } from '../TaskSetup';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowsClockwise,
@@ -104,10 +105,12 @@ function FitBadge({ entry }: { entry: CatalogEntry }): React.JSX.Element {
 }
 
 function CatalogCard({
+  onTask,
   entry,
   starting,
   onStart,
 }: {
+  onTask:(id:string)=>void;
   entry: CatalogEntry;
   starting: boolean;
   onStart: (entry: CatalogEntry, directory: string | null) => Promise<void>;
@@ -175,11 +178,12 @@ function CatalogCard({
       )}
       {!entry.directGGUF && (!entry.recipes || entry.recipes.length === 0) && (
         <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
-          No supported Workbench recipe for this repo — check the publisher page for manual use.
+          {entry.taskId ? 'Task setup installs the complete runtime and weights.' : 'This download requires a custom runtime binding.'}
         </p>
       )}
       {!confirming ? (
         <div style={{ marginTop: 'auto', paddingTop: 6 }}>
+          {entry.taskId && <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={()=>onTask(entry.taskId!)}>Set up task…</button>}
           <button
             type="button"
             className="wb-btn wb-btn-secondary wb-btn-xs"
@@ -357,7 +361,7 @@ function UseActions({
   );
 }
 
-function CatalogSection({ refreshInventory }: { refreshInventory: () => void }): React.JSX.Element {
+function CatalogSection({ refreshInventory,onTask }: { onTask:(id:string)=>void;refreshInventory: () => void }): React.JSX.Element {
   const [entries, setEntries] = useState<CatalogEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [startingRepo, setStartingRepo] = useState<string | null>(null);
@@ -559,7 +563,7 @@ function CatalogSection({ refreshInventory }: { refreshInventory: () => void }):
             <h3 className="wb-section-title" style={{ fontSize: 13 }}>{purpose}</h3>
             <div className="wb-grid-2">
               {list.map((e) => (
-                <CatalogCard
+                <CatalogCard onTask={onTask}
                   key={`${e.repo}@${e.revision}`}
                   entry={e}
                   starting={startingRepo === e.repo || tracks.some(t => t.repo === e.repo && t.state === 'downloading')}
@@ -575,7 +579,8 @@ function CatalogSection({ refreshInventory }: { refreshInventory: () => void }):
   );
 }
 
-export function ModelsView(): React.JSX.Element {
+export function ModelsView({onReady}:{onReady:(id:string,binding?:string)=>void}): React.JSX.Element {
+  const [setupChoice,setSetupChoice]=useState('');
   const [models, setModels] = useState<Model[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -630,6 +635,7 @@ export function ModelsView(): React.JSX.Element {
 
   return (
     <section className="wb-stack-lg" aria-label="Models">
+      <TaskSetup key={setupChoice} initialChoice={setupChoice} onReady={onReady}/>
       <div className="wb-row"><button type="button" className="wb-btn wb-btn-secondary wb-btn-sm" onClick={() => {
         const catalog = document.getElementById('wb-model-catalog');
         catalog?.focus();
@@ -863,7 +869,7 @@ export function ModelsView(): React.JSX.Element {
         )}
       </div>
 
-      <CatalogSection refreshInventory={() => void inspect()} />
+      <CatalogSection onTask={id=>{setSetupChoice(id);document.getElementById('task-setup-title')?.scrollIntoView({block:'start'});}} refreshInventory={() => void inspect()} />
     </section>
   );
 }

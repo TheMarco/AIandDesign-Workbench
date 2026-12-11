@@ -6,6 +6,7 @@ import {z} from 'zod';
 import {digest,Fault,Store} from '../storage';
 import {command,defaultHeadroom} from '../core/scheduler';
 import type {Model,Task} from '../contracts';
+import {studioModels} from './studio';
 import {drawModels} from './draw-things';
 import {nativeMedia} from './native-media';
 export const Settings=z.object({lmPort:z.number().int().min(1).max(65535),modelRoots:z.array(z.string().max(8192)).max(32),defaultModel:z.string().max(512),managedFraction:z.number().min(.1).max(.9),headroomGiB:z.number().min(1).max(64)}).strict();
@@ -15,7 +16,7 @@ const home=os.homedir();
 export const resourceDir=()=>process.env.WB_RESOURCES||process.cwd();
 export function llamaBinary(){
  const pinned=path.join(home,'.cache/lm-studio/extensions/backends/llama.cpp-mac-arm64-apple-metal-advsimd-2.86.1/llama-server');
- return ['/opt/homebrew/bin/llama-server','/usr/local/bin/llama-server',pinned].find(p=>existsSync(p));
+ return [path.join(resourceDir(),'tools/llama/llama-server'),'/opt/homebrew/bin/llama-server','/usr/local/bin/llama-server',pinned].find(p=>existsSync(p));
 }
 export const lms=()=>[path.join(home,'.cache/lm-studio/bin/lms'),path.join(home,'.lmstudio/bin/lms')].find(p=>existsSync(p));
 async function processInfo(pid:number,field:'start'|'path'){
@@ -42,9 +43,9 @@ export async function localFetch(port:number,route:string,init:RequestInit={},to
  if(!res.ok){const diagnostic=(await res.text()).slice(0,600);throw new Fault(res.status===401?'AUTH_REQUIRED':'RUNTIME_ERROR',res.status===401?'LM Studio requires a valid local API token.':('Runtime HTTP '+res.status+' '+diagnostic),502)}
  return res;
 }
-export type ExtraModel=Model&{identity?:string,variant?:string,loadKey?:string,recipe?:string};
-function directModels(roots:string[]):ExtraModel[]{
- const out:ExtraModel[]=[];const bin=llamaBinary();const seen=new Set<string>();let scanned=0;
+export type ExtraModel=Model&{identity?:string,variant?:string,loadKey?:string,recipe?:string,python?:string,binary?:string};
+function directModels(roots:string[],managed:Record<string,string>={}):ExtraModel[]{
+ const out:ExtraModel[]=[];const fallback=llamaBinary();let bin=fallback;const seen=new Set<string>();let scanned=0;
  function walk(dir:string,depth:number){
   if(depth>6||seen.has(dir)||scanned>10000)return;seen.add(dir);let entries;
   try{entries=readdirSync(dir,{withFileTypes:true})}catch{return}
@@ -52,7 +53,7 @@ function directModels(roots:string[]):ExtraModel[]{
   const add=(file:string,format:string,files:string[],available:boolean,reason?:string)=>{
     const stats=files.map(f=>statSync(f));const fp=digest(JSON.stringify(files.map((f,i)=>[f,stats[i].size,stats[i].mtimeMs])));
     const runtimeSignature=format==='MLX'?'mlx-lm/0.32.2':bin?bin+':'+statSync(bin).mtimeMs:'missing';const fingerprint=digest(JSON.stringify([fp,runtimeSignature,os.release(),8192]));
-    const name=path.basename(file);out.push({id:format+':'+fp.slice(0,24),name,family:path.basename(dir),runtime:format==='GGUF'?'llama.cpp':'MLX',format,bytes:stats.reduce((s,f)=>s+f.size,0),providerKey:file,path:file,fingerprint,operations:format==='MLX'?['chat','candidate']:['chat','decision'],instances:[],available,reason,context:8192});
+    const name=path.basename(file);out.push({id:format+':'+fp.slice(0,24),name,family:path.basename(dir),runtime:format==='GGUF'?'llama.cpp':'MLX',format,bytes:stats.reduce((s,f)=>s+f.size,0),providerKey:file,path:file,binary:format==='GGUF'?bin:undefined,fingerprint,operations:format==='MLX'?['chat','candidate']:['chat','decision'],instances:[],available,reason,context:8192});
   };
   if(safes.length&&entries.some(e=>e.name==='config.json')){
     const files=entries.filter(e=>e.isFile()&&/\.(safetensors|json|model|jinja)$/.test(e.name)).map(e=>path.join(dir,e.name)).sort();
@@ -71,7 +72,7 @@ function directModels(roots:string[]):ExtraModel[]{
     add(file,'GGUF',files,!!bin&&complete,complete?(bin?undefined:'Install a supported local llama-server.'):'Missing GGUF shard.');
   }
  }
- for(const root of roots){if(existsSync(root))walk(realpathSync(root),0)}return out;
+ for(const root of roots){bin=managed[root]?(existsSync(managed[root])?managed[root]:undefined):fallback;if(existsSync(root))walk(realpathSync(root),0)}return out;
 }
 export function workerFamily(operation:string,recipe?:string){
  return recipe==='audio.acestep-1.5'?'acestep':operation==='faster-whisper'?'transcribe':(operation==='chat'||operation==='candidate')?'mlx_text':operation.startsWith('image')?'image':'audio';
@@ -90,7 +91,7 @@ export class Inventory{
  async refresh(){return this.refreshTask??=this.discover().finally(()=>{this.refreshTask=undefined})}
  async refreshAfterChange(){if(this.refreshTask)await this.refreshTask;return this.refresh()}
  private async discover(){
-  const all=[...directModels(this.settings().modelRoots),...nativeMedia(),...optionalMedia(this.store),...drawModels(this.store),...this.store.setting<ExtraModel[]>('installed-recipes',[]).map(m=>({...m,available:existsSync(m.path)&&existsSync(workerPython(m.operations[0],m.recipe))}))];const cli=lms();this.connected=false;this.identity='';
+  const all=[...directModels(this.settings().modelRoots,this.store.setting('task-llama-servers',{})),...nativeMedia(),...optionalMedia(this.store),...drawModels(this.store),...studioModels(this.store).filter(m=>m.available),...this.store.setting<ExtraModel[]>('installed-recipes',[]).map(m=>({...m,available:existsSync(m.path)&&existsSync(m.python??workerPython(m.operations[0],m.recipe))}))];const cli=lms();this.connected=false;this.identity='';
   try{
     if(!cli)throw Error('LM Studio CLI missing. Install it or add a local GGUF folder.');
     const id=await listener(this.port);if(!this.token()&&this.store.setting('keychain-enabled',false))await this.reloadCredential();const [rest,localRes]=await Promise.all([localFetch(this.port,'/api/v1/models',{signal:AbortSignal.timeout(4000)},this.token()).then(r=>r.json()),command(cli,['ls','--json'],{timeout:10000,maxBuffer:8*2**20})]);

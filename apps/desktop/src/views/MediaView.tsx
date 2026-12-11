@@ -17,6 +17,7 @@ import { imageSize } from '../../../../packages/contracts/image-size';
 import { api, hasNativeRecorder, request } from '../api';
 import { NativeVoice } from '../NativeVoice';
 import { MediaOutput } from '../MediaOutput';
+import { StudioTools } from '../StudioRun';
 import {
   CopyButton,
   Empty,
@@ -47,7 +48,8 @@ type MediaTab =
   | 'transcribe'
   | 'speak'
   | 'audio-understand'
-  | 'audio-gen';
+  | 'audio-gen'
+  | 'studio';
 
 const SIZE_PRESETS: { label: string; w: string; h: string }[] = [
   { label: '512 × 512', w: '512', h: '512' },
@@ -58,8 +60,14 @@ const SIZE_PRESETS: { label: string; w: string; h: string }[] = [
   { label: '1280 × 720', w: '1280', h: '720' },
 ];
 
-export function MediaView(): React.JSX.Element {
-  const [tab, setTab] = useState<MediaTab>('image-gen');
+export function MediaView({ initialTool,initialBinding }: { initialTool?: string; initialBinding?:string }): React.JSX.Element {
+  const firstTab: MediaTab = initialTool?.startsWith('studio:') ? 'studio'
+    : initialTool?.includes('stable-audio-') ? 'audio-gen'
+    : initialTool?.includes('whisper') ? 'transcribe'
+    : initialTool?.includes('qwen2-audio') ? 'audio-understand'
+    : initialTool?.startsWith('audio.') ? 'speak' : 'image-gen';
+  const [tab, setTab] = useState<MediaTab>(firstTab);
+  const binding = tab === firstTab ? initialBinding : undefined;
   const [assets, setAssets] = useState<AssetRec[] | null>(null);
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
   const [historyFilter, setHistoryFilter] = useState<'all' | 'image' | 'audio'>('all');
@@ -96,6 +104,7 @@ export function MediaView(): React.JSX.Element {
     ['speak', 'Speak', <SpeakerHigh size={14} key="sp" />],
     ['audio-understand', 'Understand audio', <Ear size={14} key="au" />],
     ['audio-gen', 'Generate audio', <MusicNotes size={14} key="ag" />],
+    ['studio', 'Studio tools', <MagicWand size={14} key="st" />],
   ];
 
   return (
@@ -124,16 +133,19 @@ export function MediaView(): React.JSX.Element {
         </div>
 
         <div className="wb-surface">
-          {tab === 'image-gen' && <ImageGen onDone={load} recipes={recipes} />}
+          {tab === 'image-gen' && <ImageGen initialBinding={binding} onDone={load} recipes={recipes} />}
           {tab === 'image-edit' && (
             <ImageEdit onDone={load} recipes={recipes} assets={assets} onUploaded={load} />
           )}
-          {tab === 'transcribe' && <Transcribe onDone={load} assets={assets} onUploaded={load} />}
-          {tab === 'speak' && <Speak onDone={load} />}
+          {tab === 'transcribe' && <Transcribe initialBinding={binding} onDone={load} assets={assets} onUploaded={load} />}
+          {tab === 'speak' && <Speak initialBinding={binding} onDone={load} />}
           {tab === 'audio-understand' && (
-            <AudioUnderstand onDone={load} assets={assets} onUploaded={load} />
+            <AudioUnderstand initialBinding={binding} onDone={load} assets={assets} onUploaded={load} />
           )}
-          {tab === 'audio-gen' && <AudioGen onDone={load} recipes={recipes} />}
+          {tab === 'audio-gen' && <AudioGen initialBinding={binding} onDone={load} recipes={recipes} />}
+          {tab === 'studio' && (
+            <StudioTools onDone={load} assets={assets} onUploaded={load} initialTool={initialTool} />
+          )}
           <ErrorNote error={error} />
         </div>
       </section>
@@ -246,14 +258,16 @@ function RecipeCheck({
 }
 
 function ImageGen({
+  initialBinding,
   onDone,
   recipes,
 }: {
+  initialBinding?:string;
   onDone: () => void;
   recipes: Recipe[] | null;
 }): React.JSX.Element {
   const [prompt, setPrompt] = useState('');
-  const [recipe, setRecipe] = useState('');
+  const [recipe, setRecipe] = useState(initialBinding??'');
   const [seed, setSeed] = useState('');
   const [width, setWidth] = useState('1024');
   const [height, setHeight] = useState('1024');
@@ -964,10 +978,12 @@ function PushToTalk({ onDraft }: { onDraft: (text: string) => void }): React.JSX
 }
 
 function Transcribe({
+  initialBinding,
   onDone,
   assets,
   onUploaded,
 }: {
+  initialBinding?:string;
   onDone: () => void;
   assets: AssetRec[] | null;
   onUploaded: () => void;
@@ -1002,6 +1018,7 @@ function Transcribe({
       const j = await api<Job>(
         '/jobs',
         task('audio.transcribe', `Transcribe audio asset ${assetId}`, {
+          model:initialBinding,
           assets: [assetId],
           options: {},
         }),
@@ -1099,7 +1116,7 @@ function Transcribe({
   );
 }
 
-function Speak({ onDone }: { onDone: () => void }): React.JSX.Element {
+function Speak({ onDone,initialBinding }: { initialBinding?:string; onDone: () => void }): React.JSX.Element {
   const [text, setText] = useState('');
   const [voice, setVoice] = useState('');
   const { job, track } = useMediaJob('speak', onDone);
@@ -1117,6 +1134,7 @@ function Speak({ onDone }: { onDone: () => void }): React.JSX.Element {
       const created = await api<Job>(
         '/jobs',
         task('audio.synthesize', text.trim(), {
+          model:initialBinding,
           options: voice.trim() ? { voice: voice.trim() } : {},
         }),
       );
@@ -1172,10 +1190,12 @@ function Speak({ onDone }: { onDone: () => void }): React.JSX.Element {
 }
 
 function AudioUnderstand({
+  initialBinding,
   onDone,
   assets,
   onUploaded,
 }: {
+  initialBinding?:string;
   onDone: () => void;
   assets: AssetRec[] | null;
   onUploaded: () => void;
@@ -1197,7 +1217,7 @@ function AudioUnderstand({
     try {
       const created = await api<Job>(
         '/jobs',
-        task('audio.understand', question.trim(), { assets: [assetId], options: {} }),
+        task('audio.understand', question.trim(), { model:initialBinding, assets: [assetId], options: {} }),
       );
       track(created.id);
     } catch (e) {
@@ -1274,16 +1294,18 @@ function AudioUnderstand({
 }
 
 function AudioGen({
+  initialBinding,
   onDone,
   recipes,
 }: {
+  initialBinding?:string;
   onDone: () => void;
   recipes: Recipe[] | null;
 }): React.JSX.Element {
-  const [kind, setKind] = useState<'audio.music' | 'audio.sfx'>('audio.music');
+  const [kind, setKind] = useState<'audio.music' | 'audio.sfx'>(initialBinding?.endsWith('sfx')?'audio.sfx':'audio.music');
   const [prompt, setPrompt] = useState('');
   const [duration, setDuration] = useState('30');
-  const [recipe, setRecipe] = useState('');
+  const [recipe, setRecipe] = useState(initialBinding??'');
   const { job, track } = useMediaJob('generate-audio', onDone);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

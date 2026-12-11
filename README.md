@@ -57,36 +57,31 @@ If you used **Code → Download ZIP**, unzip it, type `cd ` in Terminal, drag th
 
 ### Without LM Studio
 
-1. Run `brew install llama.cpp` in Terminal.
-2. In Workbench, open **Models → Catalog** and find **Qwen2.5 1.5B Instruct · starter chat**. Choose **Download…**, review the size and folder, then click **Start download**.
-3. When the download finishes, click **Use as GGUF** under **Downloads**. Workbench registers the model for standalone chat. [llama.cpp Homebrew package](https://formulae.brew.sh/formula/llama.cpp)
+Open **Models → Set up a task**, choose **Chat locally with a small Qwen model**, and select the folder or drive where it should live. Review the size and terms, then click **Install task**. Workbench installs llama.cpp and the GGUF and connects them. Click **Open task** to chat. For coding, use **Write and review code with Qwen3-Coder-Next** on a Mac that meets its RAM estimate.
 
-**Already have model files?** For GGUF install llama.cpp. For an MLX text model install uv with `brew install uv`, then run `sh scripts/worker-env.sh mlx_text` from this checkout. Add the folder containing the complete model to **Settings → Model roots**, save, and click **Models → Refresh inventory**. LM Studio can continue managing its own downloads.
+## Install models by task
 
-**Check your first reply.** In **Workbench → New chat**, choose **Chat**, enter **What is two plus three? Reply with the number only.** Under **Model & routing**, pin your model, click **Preview route**, then **Submit**. The result in **Runs** identifies the model. A small chat model is a convenient first test. Coding, vision and tool use need a model with the corresponding capabilities.
+1. Open **Workbench → Choose a task and install its models**, or go directly to **Models → Set up a task**.
+2. Choose the result you want and click **Choose drive or folder…**. Each task lists its weights, runtime, disk allowance and estimated RAM alongside this Mac’s budget. Choosing the top level of a removable drive creates an **AIandDesign-Workbench** folder on it.
+3. Review the publisher terms. For a restricted model, open its publisher page from setup, sign in and request access. Once approved, create a Hugging Face read token that can read public gated models and paste it into Workbench. The coordinator uses it for this install and keeps it out of the saved history.
+4. Click **Install task**. Leave Workbench open to follow downloads, verification, runtime installation and registration. If interrupted, reconnect the same drive and choose **Retry setup**. When the task shows **Ready**, click **Open task**.
 
-## Choose models for images and audio
+| What you can set up | Examples |
+| --- | --- |
+| Chat, code and decisions | Small standalone Qwen chat, Qwen3-Coder-Next, Decision-4B |
+| Images and video | FLUX.2 generation and editing, FLUX.3 Klein in Draw Things, Z-Image Turbo, Krea 2 Turbo, Wan 2.2 video |
+| Image analysis and 3D | SAM subject masks, Depth Anything depth maps, Stable Fast 3D textured GLB for Blender |
+| Documents and search | Granite Docling PDF or image to Markdown, local Qwen embeddings and reranking over a granted project |
+| Speech | Whisper and Parakeet transcription, speaker labels with pyannote, Qwen audio understanding, Kokoro and Qwen3-TTS speech |
+| Music and sound | Stable Audio music and effects, Demucs stems, Basic Pitch audio to MIDI |
 
-Install only the families you plan to use. For Python recipes, run `brew install uv` once. From your checkout run `sh scripts/worker-env.sh FAMILY`, replacing `FAMILY` with the worker below. This creates a separate locked Python 3.11 environment. Then open **Models → Catalog**, review the fit and license, download the matching model, and click **Use recipe** under **Downloads**. If you installed the worker after opening Models, click **Refresh catalog**. For a compatible pipeline already on disk use **Connections → Install recipe → Register folder**.
-
-| Task | Model or engine | Approximate download | Worker |
-| --- | --- | ---: | --- |
-| Speak a sentence | macOS system voice | Included with macOS | Built in |
-| Chat without LM Studio | Qwen2.5 1.5B Instruct Q4_K_M | 1.12 GB | llama.cpp |
-| Create and edit images | FLUX.2 Klein 4B | 15.98 GB | `image` |
-| Transcribe speech | MLX Whisper large-v3-turbo | 1.62 GB | `audio` |
-| Answer a question about a recording | Qwen2-Audio 7B 4-bit | 6.57 GB | `audio` |
-| Generate music or sound effects | Stable Audio 3 Small MLX, separate music and SFX downloads | 3.49 GB each | `audio` |
-
-Other catalog entries list their supported operations. Listings marked **Manual runtime setup** supply files and require a separately compatible binding. For faster-whisper (CTranslate2) use the **transcribe** worker, and for ACE-Step use **acestep** with a complete local pipeline. See the [worker locks](environments) and [built-in guide source](docs/user-guide.md).
-
-**Draw Things.** Install the official app and the native CLI release specified in the manifest. In Draw Things' model manager, choose a model folder on your Mac and download **FLUX.3 [klein] 5.6B** with its encoder and VAE (10.48 GB combined). Open **Connections → Draw Things** in Workbench, choose the native CLI executable and that model directory, then save. Workbench verifies the pinned components. Select the binding under **Media → Create image** or **Edit image**. Caption expansion optionally uses a local text model. [Draw Things downloads](https://drawthings.ai/downloads/) · [Exact CLI and component manifest](recipes/draw-things.json)
+The task installer manages model setup entirely within the built desktop app. Model weights, downloaded runtimes, Python environments and package caches belong to the selected library. Keep a removable library connected while using its tasks. Existing LM Studio libraries and manually registered engines remain available through **Connections**. The advanced **Catalog** also lists individual files, including downloads that need a custom binding. The built-in guide includes a walkthrough. [Task setup guide](docs/user-guide.md#install-or-reconnect-a-media-engine)
 
 ## Memory, downloads and disk locations
 
 **Models → Catalog** shows the size on disk, estimated working memory and the budget on this particular Mac. New profiles allocate up to 75% of installed memory to Workbench, reserving roughly one eighth for the system (1–8 GiB). A catalog download over budget is blocked before transfer. Closing another app can help a temporarily busy Mac. It cannot change the installed-memory limit. An adapter that needs separate base weights is marked **Fit unknown**. Context length, resolution and other running models affect actual usage. Downloads performed in LM Studio or Draw Things use those apps’ own controls.
 
-The default model folder is `~/Models/AIandDesign-Workbench`. **Download… → Choose folder…** lets you pick another existing directory, including a removable disk if you want one. **Downloads** shows progress, errors, cancellation and retry. Retry into the same folder to reuse partial data. A complete download is checked against the pinned publisher revision and file hashes. Inference and registration use the files on your Mac.
+The default model folder is `~/Models/AIandDesign-Workbench`. **Set up a task → Choose drive or folder…** lets you pick another existing directory, including a removable disk if you want one. **Downloads** shows progress, errors, cancellation and retry. Retry into the same folder to reuse partial data. A complete download is checked against the pinned publisher revision and file hashes. Inference and registration use the files on your Mac.
 
 To update a clean Git checkout, quit Workbench, run `git pull --ff-only` in the checkout, then rerun `bash scripts/setup-mac.sh`. Models and the data library live outside the checkout. For development use `pnpm check`, `pnpm test` and `pnpm dev`. Set `WB_DATA_DIR` to an independent folder for development. The packaged lifecycle check accepts the path to your locally built app.
 

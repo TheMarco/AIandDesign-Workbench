@@ -1,0 +1,10 @@
+# Pinned runtime for workers/studio_search.py (offline Qwen3 search).
+# CPU or Apple MPS via torch; transformers with local_files_only (no Hub fetch).
+# Compile with: uv pip compile --python 3.11 --generate-hashes \
+#   --output-file environments/studio-search.lock environments/studio-search.in
+torch==2.9.1
+transformers==4.57.1
+tokenizers==0.22.1
+huggingface-hub==0.34.4
+safetensors==0.6.2
+numpy==2.2.6

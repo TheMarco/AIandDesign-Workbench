@@ -16,6 +16,7 @@ import {nativeExecute,speakable} from '../adapters/native-media';
 import {invokeWorker} from '../adapters/workers';
 import {Decision,decisionResult,distribution,nativeQuestion,nativeResult,parseChoice} from './decisions';
 import {Knowledge} from '../retrieval';
+import {validateStudio,runStudio} from '../adapters/studio';
 import {approvedCheck,CheckGrant} from '../tools/checks';
 import {createScope,writeReceipt} from '../tools';
 const terminal=new Set(['failed','completed','cancelled','interrupted']);
@@ -31,13 +32,15 @@ const opts={
  evaluation:z.object({models:z.array(z.string().min(1)).min(1).max(8),expected:z.string().min(1).optional(),cases:z.array(z.object({prompt:z.string().min(1).max(12000),expected:z.string().min(1).max(4096),source:z.string().min(1).max(300)}).strict()).min(1).max(32).optional()}),
  'image.generate':imageOptions,
  'image.edit':imageOptions,'audio.transcribe':z.object({language:z.string().max(12).optional()}),'audio.synthesize':z.object({voice:z.string().min(1).max(60).optional()}),
- 'audio.understand':z.object({}),'audio.music':z.object({duration:z.number().min(1).max(90).optional()}),'audio.sfx':z.object({duration:z.number().min(1).max(30).optional()})
+ 'audio.understand':z.object({}),'audio.music':z.object({duration:z.number().min(1).max(90).optional()}),'audio.sfx':z.object({duration:z.number().min(1).max(30).optional()}),
+ 'studio.tool':z.object({sourceId:z.string().min(1).optional(),x:z.number().nonnegative().optional(),y:z.number().nonnegative().optional(),width:z.number().int().positive().max(2048).optional(),height:z.number().int().positive().max(2048).optional(),steps:z.number().int().min(1).max(60).optional(),seed:z.number().int().nonnegative().max(2**32-1).optional(),frames:z.number().int().positive().max(121).optional()})
 };
 export function validate(raw:unknown){
  const t=Task.parse(raw);if(t.operation==='evaluation'&&!t.options.expected&&!t.options.cases)throw new Fault('INVALID_DATASET','Supply a known answer or a labeled dataset.');if(t.operation==='decision')Decision.parse(t.options);else if(t.operation==='workflow')checkWorkflow(t.options,t.assets.length);else opts[t.operation].strict().parse(t.options);
+ if(t.operation==='studio.tool')validateStudio(t);
  if(t.operation==='image.edit'&&!t.assets.length)throw new Fault('INPUT_REQUIRED','Select at least one image to edit.');
  if(['vision','audio.understand'].includes(t.operation)&&t.assets.length!==1)throw new Fault('INPUT_REQUIRED','Select one source asset for this operation.');
- if(!['chat','vision','audio.transcribe','audio.understand','image.edit','workflow'].includes(t.operation)&&t.assets.length)throw new Fault('UNSUPPORTED_INPUT','This operation does not accept attachments.');
+ if(!['chat','vision','audio.transcribe','audio.understand','image.edit','workflow','studio.tool'].includes(t.operation)&&t.assets.length)throw new Fault('UNSUPPORTED_INPUT','This operation does not accept attachments.');
  return t;
 }
 export class Jobs{
@@ -245,6 +248,11 @@ export class Jobs{
    if(ids.some(id=>!excerpts.some(e=>e.id===id)))throw new Fault('INVALID_MODEL_OUTPUT','Answer cited an unknown source.');
    const sources=excerpts.filter(e=>ids.includes(e.id));return {text:answer.answer+'\n\n'+sources.map(e=>'['+e.id+'] '+e.path+':'+e.line).join('\n'),data:{sources}};
 
+  }
+  if(t.operation==='studio.tool'){
+   const source=t.model==='studio:search'?this.knowledge.getRoot(String(t.options.sourceId)):undefined;
+   const data=await this.stage(j,t,signal,(_m,ctx)=>runStudio(this.store,t,ctx,source));
+   return {text:data.text,data};
   }
   if(t.operation==='code')return this.code(j,t,signal);
   if(t.operation==='image.generate'||t.operation==='image.edit'){

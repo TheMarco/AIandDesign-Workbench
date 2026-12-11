@@ -6,7 +6,9 @@ import {Fault} from '../../packages/storage';
 import type {Jobs} from '../../packages/core/jobs';
 import {memoryBudget,memory} from '../../packages/core/scheduler';
 import {acquire,publishers,verifyPublisher} from '../../packages/adapters/acquire';
-import {catalogFit,defaultModelDirectory,requireCatalogFit,starterGGUF} from '../../packages/adapters/catalog-fit';
+import {studioLibrary} from '../../packages/adapters/studio';
+import {taskPlans} from '../../packages/adapters/task-plans';
+import {catalogFit,defaultModelDirectory,requireCatalogFit,directChatModels} from '../../packages/adapters/catalog-fit';
 import {Settings,llamaBinary,workerFamily,workerPython} from '../../packages/adapters/inventory';
 import {catalog,operationFor} from '../../packages/adapters/workers';
 
@@ -20,7 +22,7 @@ type RegisterRecipe=(id:string,directory:string)=>Promise<unknown>;
 export function catalogRoutes(app:FastifyInstance,jobs:Jobs,registerRecipe:RegisterRecipe){
   const {store,inv,scheduler}=jobs;
   const base='/api/v1';
-  const library=defaultModelDirectory();
+
   const entries=publishers();
   const recipes=catalog().filter(r=>r.validation_status!=='unavailable');
   const downloads=new Map<string,Download>();
@@ -46,25 +48,27 @@ export function catalogRoutes(app:FastifyInstance,jobs:Jobs,registerRecipe:Regis
     if(!inv.models.length)await inv.refresh();
     const host=await memory();
     return {totalBytes:host.total,availableBytes:host.available,budgetBytes:memoryBudget(host.total,inv.settings()),
-      modelDirectory:library,lmConnected:inv.connected,llamaInstalled:!!llamaBinary(),
+      modelDirectory:studioLibrary(store),lmConnected:inv.connected,llamaInstalled:!!llamaBinary()||inv.models.some(m=>m.runtime==='llama.cpp'&&m.available),
       chatReady:inv.models.some(m=>m.available&&m.operations.includes('chat')),
       voiceReady:inv.models.some(m=>m.available&&m.runtime==='macOS Speech')};
   });
   app.get(base+'/catalog',async()=>{
     const host=await memory(),settings=inv.settings();
+    const tasks=taskPlans(host,settings);
     return Object.values(entries).map(({files,...p})=>{
       const matches=recipes.filter(r=>r.source.weights===p.repo);
-      const directGGUF=p.repo===starterGGUF;
-      const purpose=directGGUF?'Chat without LM Studio':matches.length?matches.map(r=>taskNames[operationFor(r)]||r.name).join(' / '):'Manual runtime setup';
-      return {...p,components:files.length,name:directGGUF?'Qwen2.5 1.5B Instruct · starter chat':matches[0]?.name||p.repo.split('/').pop(),
-        purpose,fit:catalogFit({...p,files},host,settings),modelDirectory:library,directGGUF,
+      const directGGUF=Object.hasOwn(directChatModels,p.repo);
+      const task=tasks.find(t=>t.parts.some(part=>part.repo===p.repo));
+      const purpose=task?.name??(directGGUF?'Chat without LM Studio':matches.length?matches.map(r=>taskNames[operationFor(r)]||r.name).join(' / '):'Manual runtime setup');
+      return {...p,components:files.length,name:directGGUF?directChatModels[p.repo]:matches[0]?.name||p.repo.split('/').pop(),
+        purpose,taskId:task?.id,fit:catalogFit({...p,files},host,settings),modelDirectory:studioLibrary(store),directGGUF,
         recipes:matches.map(r=>({id:r.id,name:r.name,worker:workerFamily(operationFor(r),r.id),workerReady:existsSync(workerPython(operationFor(r),r.id))}))};
     });
   });
   app.get(base+'/catalog/downloads',()=>[...downloads.values()].reverse());
   app.post(base+'/catalog/download',async r=>{
     const q=z.object({repo:z.string(),directory:z.string().min(1).optional(),idempotencyKey:z.string().uuid()}).strict().parse(r.body);
-    const p=entry(q.repo),destination=q.directory??library;
+    const library=studioLibrary(store),p=entry(q.repo),destination=q.directory??library;
     const old=downloads.get(q.idempotencyKey);
     if(old){
       if(old.repo!==q.repo||old.path!==destination)throw new Fault('IDEMPOTENCY_CONFLICT','Download key belongs to another request.',409);
@@ -72,7 +76,8 @@ export function catalogRoutes(app:FastifyInstance,jobs:Jobs,registerRecipe:Regis
     }
     // Reject impossible cold loads before creating a folder, a download record or opening the network.
     requireCatalogFit(catalogFit(p,{total:os.totalmem(),available:scheduler.snapshot.available},inv.settings()));
-    if(destination===library)mkdirSync(library,{recursive:true,mode:0o700});
+    if(destination===defaultModelDirectory())mkdirSync(destination,{recursive:true,mode:0o700});
+    if(!existsSync(destination))throw new Fault('DRIVE_MISSING','Reconnect the selected drive or choose another folder.');
     const item:Download={id:q.idempotencyKey,repo:q.repo,state:'downloading',path:destination,bytes:0,file:'',error:''};
     const ctrl=new AbortController();downloads.set(item.id,item);controllers.set(item.id,ctrl);save();
     void acquire(p,destination,(file,bytes)=>{item.file=file;item.bytes=bytes},ctrl.signal).then(dest=>{
@@ -96,7 +101,7 @@ export function catalogRoutes(app:FastifyInstance,jobs:Jobs,registerRecipe:Regis
       if(!recipes.some(r=>r.id===q.recipeId&&r.source.weights===p.repo))throw new Fault('RECIPE_MISMATCH','Choose one of the recipes for this download.');
       return registerRecipe(q.recipeId,item.file);
     }
-    if(p.repo!==starterGGUF)throw new Fault('RECIPE_MISMATCH','Choose a supported standalone chat model.');
+    if(!Object.hasOwn(directChatModels,p.repo))throw new Fault('RECIPE_MISMATCH','Choose a supported standalone chat model.');
     if(!llamaBinary())throw new Fault('MISSING_RUNTIME','Install llama.cpp with brew install llama.cpp, then use the downloaded model.');
     await verifyPublisher(item.file,p);
     if(scheduler.active)throw new Fault('SERVICE_BUSY','Finish the active inference before adding a model folder.',409);

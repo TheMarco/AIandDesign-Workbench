@@ -1,0 +1,17 @@
+{
+  "llama": {
+    "repo": "ggml-org/llama.cpp", "version": "b13146", "file": "llama.tar.gz",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13146/llama-b13146-bin-macos-arm64.tar.gz",
+    "sha256": "e00958feecabd205a904fe6a3bab7083ec39bd47ee2915cb926d810cda1f8c32", "bytes": 17276688, "strip": 1, "entry": "llama-server"
+  },
+  "uv": {
+    "repo": "astral-sh/uv", "version": "0.13.14", "file": "uv.tar.gz",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-aarch64-apple-darwin.tar.gz",
+    "sha256": "698daab0890891db80485b6f400c1952b322c651f0a2a0213ce933da91e6a368", "bytes": 14966628, "strip": 1, "entry": "uv"
+  },
+  "openmp": {
+    "repo": "conda-forge/llvm-openmp", "version": "15.0.5-h7cfbb63_0", "file": "openmp.tar.bz2",
+    "url": "https://conda.anaconda.org/conda-forge/osx-arm64/llvm-openmp-15.0.5-h7cfbb63_0.tar.bz2",
+    "sha256": "df8d545338b3a895d5d010aa1d672d484006b4f3f406ff5146b18f51f3acd0ea", "bytes": 311799, "strip": 0, "entry": "lib/libomp.dylib"
+  }
+}

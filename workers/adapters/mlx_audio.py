@@ -68,18 +68,20 @@ def _synthesize(job, send):
     opts = job.get("options") or {}
     send("phase", phase="synthesizing", text="synthesizing speech")
     name = "%s-speech" % job.get("id", "job")
+    kokoro = opts.get("recipe") == "audio.kokoro-82m"
+    voice = opts.get("voice") or ("af_heart" if kokoro else "Vivian")
     ok = generate_audio(job.get("prompt", ""), model=job["modelPath"],
                         output_path=job["outputDir"], file_prefix=name,
-                        audio_format="wav", verbose=False,
-                        voice=opts.get("voice"),
-                        lang_code=opts.get("language", "en"))
+                        audio_format="wav", verbose=False, join_audio=True,
+                        voice=voice,
+                        lang_code=opts.get("language", "a" if kokoro else "en"))
     out = os.path.join(job["outputDir"], name + ".wav")
     if not ok or not os.path.exists(out):
         raise RuntimeError("mlx-audio TTS produced no audio")
     wav = check_wav(out)
     data = {"path": out, "mime": "audio/wav", "bytes": os.path.getsize(out)}
     data.update(wav)
-    data.update({"voice": opts.get("voice"),
+    data.update({"voice": voice,
                  "language": opts.get("language", "en")})
     return data
 

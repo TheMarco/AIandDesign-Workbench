@@ -68,7 +68,7 @@ export class Execution{
  async shutdown(){if(this.warm){this.warm.active=false;await this.releaseIdle()}}
  private async direct(m:ExtraModel,ctx:RuntimeContext){
   if(this.warm?.model.id===m.id){clearTimeout(this.warm.timer);this.warm.active=true;return this.warm}
-  await this.releaseIdle();const bin=llamaBinary();if(!bin||!existsSync(m.path))throw new Fault('MODEL_MISSING','Reconnect the model volume and install llama-server.');
+  await this.releaseIdle();const bin=m.binary??llamaBinary();if(!bin||!existsSync(m.path))throw new Fault('MODEL_MISSING','Reconnect the model volume and install llama-server.');
   const port=await portNumber(),key=randomBytes(32).toString('hex');
   const child=launch(bin,['--model',m.path,'--host','127.0.0.1','--port',String(port),'--alias','workbench','--offline','--ctx-size','8192','--parallel','1','--jinja'],path.dirname(bin),{LLAMA_API_KEY:key});
   child.proc.stdout!.resume();

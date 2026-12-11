@@ -31,3 +31,8 @@ export async function configureCredential(){
 export const hasNativeRecorder = isTauri;
 export const startCapture = (turn:string) => invoke<void>('start_capture',{turn});
 export const stopCapture = (turn:string,save:boolean) => invoke<ArrayBuffer>('stop_capture',{turn,save});
+
+export async function openPublisher(url:string){
+  if(isTauri())return invoke<void>('open_publisher',{url});
+  window.open(url,'_blank','noopener,noreferrer');
+}

@@ -17,7 +17,8 @@ export type Operation =
   | 'knowledge'
   | 'workflow'
   | 'evaluation'
-  | 'code';
+  | 'code'
+  | 'studio.tool';
 
 export interface TaskBody {
   idempotencyKey: string;
@@ -45,6 +46,43 @@ export interface Model {
   available: boolean;
   reason?: string;
   context: number | null;
+}
+
+export const STUDIO_TOOL_IDS = [
+  'studio:mask',
+  'studio:depth',
+  'studio:document',
+  'studio:search',
+  'studio:transcribe',
+  'studio:diarize',
+  'studio:stems',
+  'studio:midi',
+  'studio:mesh',
+  'studio:krea',
+  'studio:wan',
+] as const;
+
+export interface StudioToolStatus {
+  id: string;
+  name: string;
+  input: string;
+  ready: boolean;
+  reason?: string;
+  gates?: string[];
+  missing?: string[];
+}
+
+export interface StudioOutputRef {
+  id: string;
+  name?: string;
+  mime?: string;
+}
+
+export function studioOutputs(job: Job): StudioOutputRef[] {
+  const r = job.result as { outputs?: StudioOutputRef[]; assetId?: string } | null;
+  if (r && Array.isArray(r.outputs) && r.outputs.length) return r.outputs;
+  const single = assetOf(job);
+  return single ? [{ id: single }] : [];
 }
 
 export interface Job {
@@ -144,6 +182,7 @@ export interface CatalogRecipe {
 }
 
 export interface CatalogEntry {
+  taskId?:string;
   repo: string;
   revision: string;
   gated: boolean;

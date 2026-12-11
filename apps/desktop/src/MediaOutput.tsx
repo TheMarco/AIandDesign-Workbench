@@ -5,6 +5,7 @@ import {
   ArrowsOutSimple,
   Cube,
   DownloadSimple,
+  FileText,
   MagnifyingGlassPlus,
   WarningCircle,
   X,
@@ -22,7 +23,7 @@ export interface MediaOutputProps {
 }
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
-type Kind = 'image' | 'audio' | 'other';
+type Kind = 'image' | 'audio' | 'video' | 'text' | 'other';
 
 interface ArtifactMeta {
   name?: string;
@@ -31,16 +32,50 @@ interface ArtifactMeta {
 
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'bmp'];
 const AUDIO_EXTS = ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'flac', 'opus', 'weba'];
+const VIDEO_EXTS = ['mp4', 'm4v', 'webm', 'mov'];
+const TEXT_MIMES = ['text/markdown', 'text/plain', 'application/json'];
+
+function sniffMagic(buf: Uint8Array): string | null {
+  const ascii = (a: number, b: number): string =>
+    String.fromCharCode(...buf.slice(a, b));
+  if (
+    buf.length >= 8 &&
+    buf[0] === 137 &&
+    buf[1] === 80 &&
+    buf[2] === 78 &&
+    buf[3] === 71
+  )
+    return 'image/png';
+  if (buf.length >= 3 && buf[0] === 255 && buf[1] === 216 && buf[2] === 255)
+    return 'image/jpeg';
+  if (buf.length >= 5 && ascii(0, 5) === '%PDF-') return 'application/pdf';
+  if (buf.length >= 4 && ascii(0, 4) === 'MThd') return 'audio/midi';
+  if (buf.length >= 4 && ascii(0, 4) === 'glTF') return 'model/gltf-binary';
+  if (
+    buf.length >= 12 &&
+    ascii(4, 8) === 'ftyp' &&
+    !/m4a|mp4a/i.test(ascii(8, 12))
+  )
+    return 'video/mp4';
+  return null;
+}
 
 function kindOf(mime: string | undefined, name: string | undefined): Kind {
   if (mime) {
     if (mime.startsWith('image/')) return 'image';
-    if (mime.startsWith('audio/')) return 'audio';
+    if (mime.startsWith('audio/') && mime !== 'audio/midi') return 'audio';
+    if (mime.startsWith('video/')) return 'video';
+    if (mime === 'audio/midi') return 'other';
+    if (TEXT_MIMES.includes(mime) || mime.startsWith('text/')) return 'text';
+    if (mime === 'application/pdf') return 'other';
+    if (mime.startsWith('model/')) return 'other';
     return 'other';
   }
   const ext = (name ?? '').split('.').pop()?.toLowerCase() ?? '';
   if (IMAGE_EXTS.includes(ext)) return 'image';
   if (AUDIO_EXTS.includes(ext)) return 'audio';
+  if (VIDEO_EXTS.includes(ext)) return 'video';
+  if (['md', 'markdown', 'txt', 'json'].includes(ext)) return 'text';
   return 'other';
 }
 
@@ -48,8 +83,10 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
   const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
   const [url, setUrl] = useState<string | null>(null);
+  const [text, setText] = useState<string | null>(null);
   const [resolvedName, setResolvedName] = useState<string | undefined>(name);
   const [resolvedMime, setResolvedMime] = useState<string | undefined>(mime);
+  const [imgBroken, setImgBroken] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [zoom, setZoom] = useState<'fit' | 'actual'>('fit');
@@ -90,6 +127,8 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
     let cancelled = false;
     setStatus('loading');
     setMessage('');
+    setText(null);
+    setImgBroken(false);
     blobRef.current = null;
     setResolvedName(name);
     setResolvedMime(mime);
@@ -107,6 +146,21 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
         const blob = await (
           await request('/artifacts/' + encodeURIComponent(assetId) + '/content')
         ).blob();
+        if (cancelled || seq !== seqRef.current) return;
+        // Sniff the header when the stored mime is generic: a PDF saved as
+        // octet-stream must still export as a PDF, never as a broken preview.
+        let sniffed: string | undefined;
+        try {
+          const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+          sniffed = sniffMagic(head) ?? undefined;
+        } catch {
+          /* sniffing is best-effort */
+        }
+        const effectiveMime = mime ?? meta?.mime ?? sniffed;
+        if (!mime && sniffed && meta?.mime === 'application/octet-stream') {
+          setResolvedMime(sniffed);
+        }
+        void effectiveMime;
         const objectUrl = URL.createObjectURL(blob);
         if (cancelled || seq !== seqRef.current) {
           URL.revokeObjectURL(objectUrl);
@@ -115,6 +169,15 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
         blobRef.current = blob;
         urlRef.current = objectUrl;
         setUrl(objectUrl);
+        if (kindOf(mime ?? meta?.mime ?? sniffed, name ?? meta?.name) === 'text') {
+          try {
+            const raw = await blob.text();
+            if (!cancelled && seq === seqRef.current)
+              setText(raw.slice(0, 64000));
+          } catch {
+            /* fall through to download-only */
+          }
+        }
         setStatus('ready');
       } catch {
         if (cancelled || seq !== seqRef.current) return;
@@ -169,6 +232,7 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
   const retry = () => setAttempt((n) => n + 1);
   const filename = resolvedName || assetId;
   const kind = kindOf(resolvedMime, resolvedName ?? name);
+  const showError = status === 'error' || imgBroken;
 
   const save = isTauri() ? (
     <button
@@ -205,13 +269,15 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
       className={'mo-frame' + (compact ? ' mo-compact' : '')}
       data-asset-id={assetId}
     >
-      {status !== 'ready' || !url ? (
+      {status !== 'ready' || !url || showError ? (
         <div className="mo-placeholder" role="status">
-          {status === 'error' ? (
+          {showError ? (
             <>
               <WarningCircle size={15} style={{ color: 'var(--danger)' }} />
-              <span style={{ color: 'var(--danger)' }}>Could not load this output.</span>
-              <button type="button" className="wb-btn wb-btn-ghost wb-btn-xs" onClick={retry}>
+              <span style={{ color: 'var(--danger)' }}>
+                {imgBroken ? 'This file is not a valid image.' : 'Could not load this output.'}
+              </span>
+              <button type="button" className="wb-btn wb-btn-ghost wb-btn-xs" onClick={() => { setImgBroken(false); retry(); }}>
                 Retry
               </button>
             </>
@@ -231,7 +297,7 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
             aria-haspopup="dialog"
             aria-label={'Open image viewer for ' + filename}
           >
-            <img className="mo-image" src={url} alt={description || filename} loading="lazy" />
+            <img className="mo-image" src={url} alt={description || filename} loading="lazy" onError={() => setImgBroken(true)} />
           </button>
           <div className="mo-actions">
             <button
@@ -256,18 +322,42 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
           </audio>
           {save}
         </div>
+      ) : kind === 'video' ? (
+        <div className="mo-video">
+          <video controls preload="metadata" src={url} style={{ maxWidth: '100%' }}>
+            Your browser cannot play this video.
+          </video>
+          <div className="mo-actions">{save}</div>
+        </div>
+      ) : kind === 'text' ? (
+        <div className="mo-text">
+          <div className="wb-row" style={{ marginBottom: 6 }}>
+            <span className="wb-badge">{resolvedMime ?? 'text'}</span>
+            {save}
+          </div>
+          <pre className="wb-output" style={{ maxHeight: 320, overflow: 'auto' }}>
+            {text ?? 'Loading text…'}
+          </pre>
+        </div>
       ) : (
         <div className="mo-fallback">
           <span className="wb-muted">
-            {filename}
-            {resolvedMime ? ' (' + resolvedMime + ')' : ''} — preview unavailable.
+            <FileText size={13} style={{ verticalAlign: -2 }} /> {filename}
+            {resolvedMime ? ' (' + resolvedMime + ')' : ''}
+            {resolvedMime === 'audio/midi'
+              ? ' — MIDI exports for a DAW or synth; browsers cannot play it.'
+              : resolvedMime?.startsWith('model/')
+                ? ' — 3D mesh exports for Blender; preview unavailable.'
+                : resolvedMime === 'application/pdf'
+                  ? ' — PDF document.'
+                  : ' — preview unavailable.'}
           </span>
           {save}
         </div>
       )}
       {description ? <p className="mo-description">{description}</p> : null}
 
-      {viewerOpen && url && kind === 'image' ? (
+      {viewerOpen && url && kind === 'image' && !imgBroken ? (
         <dialog
           ref={dialogRef}
           className="mo-native-dialog"
@@ -309,6 +399,7 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
                 className={zoom === 'fit' ? 'mo-fit' : 'mo-actualimg'}
                 src={url}
                 alt={description || filename}
+                onError={() => { setViewerOpen(false); setImgBroken(true); }}
               />
             </div>
             {message && (

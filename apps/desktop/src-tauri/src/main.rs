@@ -12,6 +12,15 @@ struct Service { connection: Connection, process: Mutex<Child> }
 #[tauri::command]
 fn bootstrap(state: tauri::State<Service>) -> Connection { state.connection.clone() }
 
+#[tauri::command]
+fn open_publisher(url: String) -> Result<(), String> {
+    if !["https://huggingface.co/", "https://github.com/"].iter().any(|prefix| url.starts_with(prefix))
+        || url.chars().any(char::is_control) {
+        return Err("Choose a publisher link from setup.".into());
+    }
+    Command::new("/usr/bin/open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn main() {
     let app = tauri::Builder::default().plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -34,7 +43,7 @@ fn main() {
             app.manage(Service { connection, process: Mutex::new(child) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![bootstrap, blender::open_blender_reference, export::save_output, credential::configure_lm_token,capture::start_capture,capture::stop_capture])
+        .invoke_handler(tauri::generate_handler![bootstrap, open_publisher, blender::open_blender_reference, export::save_output, credential::configure_lm_token,capture::start_capture,capture::stop_capture])
         .build(tauri::generate_context!()).expect("Could not open Local AI Workbench");
     app.run(|handle,event| if let tauri::RunEvent::Exit = event {
         unsafe {wb_power_stop();}

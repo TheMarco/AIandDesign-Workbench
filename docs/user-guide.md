@@ -99,30 +99,25 @@ LM Studio also supports MCP search providers. Its tool confirmation lets you ins
 
 ### Run text models without LM Studio
 
-Use this path if you want to work from your own GGUF or MLX model files. The supported local llama-server can run GGUF while the LM Studio server is stopped. MLX uses a separate Python worker and a complete local model directory.
+1. Open **Models → Set up a task** and choose **Chat locally with a small Qwen model**. For local coding on a larger Mac choose **Write and review code with Qwen3-Coder-Next**.
+2. Choose the drive or folder, review the RAM estimate and publisher terms, and click **Install task**. Workbench downloads the complete GGUF and the Apple Silicon llama.cpp runtime to that library.
+3. Click **Open task**, enter **What is two plus three? Reply with the number only**, and submit. Open **Runs** to see the selected model and answer.
 
-1. From Terminal, run `brew install llama.cpp`. Workbench detects the Homebrew **llama-server** when you refresh. [Homebrew package](https://formulae.brew.sh/formula/llama.cpp)
-2. In **Models → Catalog** find **Qwen2.5 1.5B Instruct · starter chat**. Check the download size, estimated working memory and your Mac's budget. Choose **Download…**, select **Default folder** or pick an existing folder, then click **Start download**.
-3. In **Models → Downloads**, watch the byte count. Once complete, click **Use as GGUF**. Workbench verifies the files, adds their folder and refreshes the model inventory. If the runner was missing, install it and click **Use as GGUF** again. You can reuse the download.
-4. In **Workbench → New chat**, pin the **llama.cpp** model. Ask **What is two plus three? Reply with the number only.** Preview the route, then submit. Look in **Runs** for the answer and model ID.
-
-**Bring your own weights.** For GGUF use the folder with the complete file and all shards. For an MLX text model include the configuration, tokenizer and weights. For MLX install uv with `brew install uv`, then run `sh scripts/worker-env.sh mlx_text` from the source checkout. Add the model folder under **Settings → Model roots** (one absolute directory per line), save and choose **Models → Refresh inventory**. Expand the model row to see its operations and any missing components.
-
-[Open Settings](#screen-settings) · [Open Models](#screen-models)
+[Open Models](#screen-models)
 
 ### Install or reconnect a media engine
 
-Use **Connections → Inspect runtimes** first and read the reason beside the recipe you need. A **recipe** on this screen is a model/runtime configuration. The how-to recipes in this guide explain what to do with it.
+1. Open **Models → Set up a task**. Pick the result you want. For example, choose **Split music into four stems** to separate vocals, bass, drums and other instruments. Workbench lists the required weights and runtime together.
+2. Click **Choose drive or folder…**. The default is **~/Models/AIandDesign-Workbench**. You can choose an existing folder on another disk or choose the drive itself. Check the download size, disk allowance for the runtime and estimated working RAM. An over-budget task is disabled.
+3. Open the publisher links to review the terms. For a restricted download, sign in on the publisher page and request access. Some publishers approve immediately and others review requests. After approval, follow the token link and create a read token for the same account with permission to read public gated repositories. Return to Workbench, paste the token, and check the terms box.
+4. Click **Install task** and keep Workbench open. The activity shows the current file while downloading and names the runtime while it installs. Cancelling or closing the app preserves resumable downloads. Click **Retry setup** on the same drive. If the publisher refuses access, confirm the account and token permissions on the publisher page before retrying.
+5. Once **Ready** appears, click **Open task**. For stems, import a short song, run the tool, then preview or export the individual WAV files. For **Transcribe an instrument to MIDI**, import a single-instrument recording and export the MIDI file to a music editor.
 
-1. **Pick a task in Models → Catalog.** For image generation and editing choose FLUX.2 Klein. For recording transcripts choose MLX Whisper. For questions about a recording choose Qwen2-Audio. Stable Audio has separate downloads for music and sound effects.
-2. **Check the fit.** The catalog shows disk bytes to download and estimated working memory for a cold load. Workbench reads this Mac’s installed RAM and reserves headroom for macOS. An over-budget model is blocked before transfer. A temporarily busy Mac can run a fitting model later. An adapter marked **Fit unknown** also needs base weights whose memory cost Workbench cannot establish. LM Studio and Draw Things control their own downloads.
-3. **Set up the worker.** From Terminal in your source checkout, run `brew install uv`, then `sh scripts/worker-env.sh image` for FLUX.2 or `sh scripts/worker-env.sh audio` for the MLX speech, music and sound recipes. Faster-whisper uses the separate **transcribe** worker. ACE-Step requires its own **acestep** worker and a complete compatible pipeline.
-4. **Download and register.** Choose **Download…**, review the license and destination, and select **Start download**. The default is **~/Models/AIandDesign-Workbench**. You can choose an existing folder on another disk. In **Downloads** you can cancel or retry into the same folder. After completion choose **Use recipe** for the operation you want. If you have just installed the worker, choose **Refresh catalog** first. For weights you already have, use **Connections → Install recipe**, select the matching recipe and **Register folder**.
-5. **Try the result.** Open **Media**, select the operation and registered model, then run a short example. Play or open the result in Media. Open **Runs** for its model, parameters and timing.
+**Try another task.** Choose **Convert a PDF or page image to Markdown**, import a page, and open the extracted text. For **Search project files by meaning**, first add the project folder in **Knowledge**, then choose it in the tool. For **Create a textured mesh for Blender**, import an object photo, export the resulting GLB, and use **File → Import → glTF 2.0** in Blender.
 
-**For Draw Things**, install its native CLI and the three pinned FLUX.3 components, then choose their locations in **Connections → Local runtime bindings → Draw Things → Save Draw Things**. You can point the Draw Things canvas and Workbench at the same folder. For **ComfyUI**, select its directory and a supported SDXL checkpoint. For **whisper.cpp**, choose the executable and matching model file. [Draw Things downloads](https://drawthings.ai/downloads/) · [Pinned files and CLI download](https://github.com/TheMarco/AIandDesign-Workbench/blob/main/recipes/draw-things.json)
+FLUX.3, Krea and Wan setup includes the native Draw Things CLI and its companion weights. Workbench can render with that CLI directly. If you already use another engine, **Connections** also supports registering compatible existing installations. Reconnect the original drive if an installed task loses access to its model files.
 
-[Open Connections](#screen-connections) · [Open Media](#screen-media)
+[Open Models](#screen-models) · [Open Media](#screen-media) · [Open Knowledge](#screen-knowledge)
 
 ## Images, voice and music
 

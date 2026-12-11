@@ -5,6 +5,11 @@ import {GiB,memoryBudget,stageEstimate,type MemoryPolicy,type Snapshot} from '..
 import {Fault} from '../storage';
 
 export const starterGGUF='Qwen/Qwen2.5-1.5B-Instruct-GGUF';
+export const directChatModels:Record<string,string>={
+  [starterGGUF]:'Qwen2.5 1.5B Instruct · starter chat',
+  'lmstudio-community/Qwen3-Coder-Next-GGUF':'Qwen3-Coder-Next · Q4_K_M coding model',
+  'evalengine/decision-4b-gguf':'Decision-4B · structured decisions',
+};
 export const defaultModelDirectory=()=>path.join(os.homedir(),'Models','AIandDesign-Workbench');
 
 export function catalogFit(p:Publisher,host:Pick<Snapshot,'total'|'available'>,policy:MemoryPolicy){

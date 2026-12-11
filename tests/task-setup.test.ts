@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createHash} from 'node:crypto';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import Fastify from 'fastify';
+import {Store} from '../packages/storage';
+import {acquire,type Publisher} from '../packages/adapters/acquire';
+import {taskPlans} from '../packages/adapters/task-plans';
+import {checkPublisherAccess,taskSetupRoutes} from '../apps/service/task-setup';
+import {defaults,Inventory} from '../packages/adapters/inventory';
+import {GiB} from '../packages/core/scheduler';
+
+test('curated tasks include the full pipeline and enforce an installed-memory fit',()=>{
+ const plans=taskPlans({total:16*GiB,available:12*GiB},defaults);
+ assert.equal(new Set(plans.map(p=>p.id)).size,plans.length);
+ assert.equal(plans.find(p=>p.id.includes('Coder-Next'))?.fits,false);
+ assert.equal(plans.find(p=>p.id==='studio:midi')?.fits,true);
+ assert.equal(plans.find(p=>p.id==='studio:search')?.parts.length,2);
+ assert.equal(plans.find(p=>p.id==='draw:flux3')?.native?.length,3);
+ assert.deepEqual(plans.find(p=>p.id==='image.flux2-klein4.generate')?.recipes,['image.flux2-klein4.generate','image.flux2-klein4.edit']);
+});
+
+test('publisher approval uses the official account check and handles pending access',async t=>{
+ const fn=t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
+   assert.equal(url,'https://huggingface.co/api/models/publisher/test/auth-check');
+   assert.equal(new Headers(init.headers).get('authorization'),'Bearer sample');
+   assert.equal(init.redirect,'error');return new Response(null,{status:403});
+ });
+ await assert.rejects(checkPublisherAccess('https://huggingface.co/publisher/test',undefined,new AbortController().signal),/request access/);
+ assert.equal(fn.mock.callCount(),0);
+ await assert.rejects(checkPublisherAccess('https://huggingface.co/publisher/test','sample',new AbortController().signal),/not authorized/);
+});
+
+test('a resumed transfer checks bytes and keeps a publisher token off custom URLs',async t=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'task-weights-')),bytes=Buffer.from('workbench');
+ const p:Publisher={repo:'test/sample',revision:'1234567890123456',gated:true,license:'MIT',bytes:bytes.length,
+   files:[{name:'model.bin',url:'https://example.org/model.bin',bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}]};
+ const partial=path.join(root,'test--sample-123456789012.partial');mkdirSync(partial);writeFileSync(path.join(partial,'model.bin.part'),bytes.subarray(0,4));
+ t.mock.method(globalThis,'fetch',async (_url:string,init:RequestInit)=>{
+   const headers=new Headers(init.headers);
+   assert.equal(headers.get('range'),'bytes=4-');assert.equal(headers.get('authorization'),null);
+   return new Response(bytes.subarray(4),{status:206,headers:{'content-range':'bytes 4-8/9'}});
+ });
+ try{const dest=await acquire(p,root,()=>{},new AbortController().signal,'sample');assert.deepEqual(readFileSync(path.join(dest,'model.bin')),bytes);}
+ finally{rmSync(root,{recursive:true,force:true})}
+});
+
+test('setup restores an interrupted install, requires terms and records access errors without a token',async()=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'task-profile-')),store=new Store(root),app=Fastify();
+ const jobs={store,inv:new Inventory(store),scheduler:{snapshot:{total:os.totalmem(),available:os.freemem(),pressure:'Normal',swap:null}}};
+ try{
+   store.set('task-setup-install',{id:'old',task:'studio:midi',directory:root,state:'installing',phase:'Downloading',file:'',received:4,total:10,error:''});
+   taskSetupRoutes(app,jobs,async()=>{throw Error('Unexpected registration')});
+   const route='/api/v1/task-setup';
+   assert.match((await app.inject(route)).json().install.error,/Retry/);
+   await app.inject({method:'POST',url:route+'/directory',payload:{directory:root}});
+   const refused=await app.inject({method:'POST',url:route+'/start',payload:{task:'studio:midi',accepted:false}});
+   assert.equal(refused.statusCode,400);assert.equal(existsSync(path.join(root,'.workbench-envs')),false);
+   await app.inject({method:'POST',url:route+'/start',payload:{task:'studio:diarize',accepted:true}});
+   const state=(await app.inject(route)).json().install;
+   assert.equal(state.state,'access');assert.equal(Object.hasOwn(state,'token'),false);
+   assert.equal(existsSync(path.join(root,'.workbench-envs')),false);
+ }finally{await app.close();store.close();rmSync(root,{recursive:true,force:true})}
+});

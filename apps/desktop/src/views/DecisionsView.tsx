@@ -28,7 +28,7 @@ function extractDistribution(result: unknown): { label: string; prob: number }[]
   return entries.map(([label, prob]) => ({ label, prob })).sort((a, b) => b.prob - a.prob);
 }
 
-export function DecisionsView(): React.JSX.Element {
+export function DecisionsView({initialBinding}:{initialBinding?:string}): React.JSX.Element {
   const [method, setMethod] = useState<'rules' | 'structured' | 'native' | 'candidate'>('structured');
   const [evidence, setEvidence] = useState<EvidenceItem[]>([{ label: '', text: '' }]);
   const [question, setQuestion] = useState('');
@@ -65,6 +65,7 @@ export function DecisionsView(): React.JSX.Element {
       const j = await api<Job>(
         '/jobs',
         task('decision', evidenceText || question.trim(), {
+          model:initialBinding,
           options: {
             method,
             type: scale,

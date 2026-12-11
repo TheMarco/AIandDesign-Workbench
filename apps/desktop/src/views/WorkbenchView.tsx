@@ -82,7 +82,7 @@ const STARTERS: {
   },
 ];
 
-export function WorkbenchView({ onJobsChanged }: { onJobsChanged: () => void }): React.JSX.Element {
+export function WorkbenchView({ onJobsChanged,initialBinding }: { initialBinding?:string; onJobsChanged: () => void }): React.JSX.Element {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [sessionFilter, setSessionFilter] = useState('');
   const [detail, setDetail] = useState<SessionDetail | null>(null);
@@ -90,7 +90,7 @@ export function WorkbenchView({ onJobsChanged }: { onJobsChanged: () => void }):
   const [prompt, setPrompt] = useState('');
   const [op, setOp] = useState<'chat' | 'vision' | 'code'>('chat');
   const [profile, setProfile] = useState<Profile>('auto');
-  const [model, setModel] = useState('');
+  const [model, setModel] = useState(initialBinding??'');
   const [visionAsset, setVisionAsset] = useState('');
   const [codeSource, setCodeSource] = useState('');
   const [preview, setPreview] = useState<RoutePreview | null>(null);

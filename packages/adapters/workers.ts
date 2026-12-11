@@ -12,10 +12,12 @@ export function catalog():Recipe[]{
 }
 export const operationFor=(r:Recipe)=>r.operation==='text.generate'?'chat':r.operation==='audio.generate'?(r.id.includes('sfx')?'audio.sfx':'audio.music'):r.operation;
 export async function invokeWorker(m:ExtraModel,operation:string,prompt:string,messages:Message[],assets:string[],options:Record<string,unknown>,ctx:RuntimeContext,store:Store,validationOnly=false,inputIds:string[]=[]){
- const python=workerPython(operation,m.recipe);
+ const python=m.python??workerPython(operation,m.recipe);
  if(!existsSync(python))throw new Fault('PIPELINE_INCOMPLETE','Install the pinned worker environment at '+path.dirname(path.dirname(python)));
  const tmp=mkdtempSync(path.join(store.dir,'worker-'));const run=path.join(resourceDir(),'workers/run.py');
- const child=launch(python,['-I',run],path.dirname(run));const lines=createInterface({input:child.proc.stdout!});
+ const managedCache=m.python?path.join(path.dirname(m.path),'.workbench-cache'):undefined;
+ const env:Record<string,string>=managedCache?{XDG_CACHE_HOME:managedCache,HF_HOME:path.join(managedCache,'huggingface'),TORCH_HOME:path.join(managedCache,'torch'),MPLCONFIGDIR:path.join(managedCache,'matplotlib'),NUMBA_CACHE_DIR:path.join(managedCache,'numba'),TMPDIR:path.join(managedCache,'tmp'),PATH:path.dirname(python)+':/usr/bin:/bin:/usr/sbin:/sbin'}:{};
+ const child=launch(python,['-I',run],path.dirname(run),env);const lines=createInterface({input:child.proc.stdout!});
  let pending:{id:string;resolve:(v:any)=>void;reject:(e:Error)=>void}|undefined;
  function send(op:string,params:Record<string,unknown>={}){
   const id=randomUUID();
@@ -60,7 +62,10 @@ export function sniff(buf:Buffer){
  if(buf[0]===255&&buf[1]===216&&buf[2]===255)return 'image/jpeg';
  if(buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WAVE')return 'audio/wav';
  if(buf.toString('ascii',0,4)==='fLaC')return 'audio/flac';
- if(buf.toString('ascii',4,8)==='ftyp')return 'audio/mp4';
+ if(buf.toString('ascii',0,5)==='%PDF-')return 'application/pdf';
+ if(buf.toString('ascii',0,4)==='MThd')return 'audio/midi';
+ if(buf.length>=12&&buf.toString('ascii',0,4)==='glTF')return 'model/gltf-binary';
+ if(buf.toString('ascii',4,8)==='ftyp'){const brand=buf.length>=12?buf.toString('ascii',8,12):'';if(/m4a|M4A|mp4a/i.test(brand))return 'audio/mp4';return 'video/mp4'}
  if(buf.toString('hex',0,4)==='1a45dfa3')return 'audio/webm';
  if(buf.toString('ascii',0,3)==='ID3')return 'audio/mpeg';
  return 'application/octet-stream';

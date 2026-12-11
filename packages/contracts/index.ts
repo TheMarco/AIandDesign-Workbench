@@ -1,5 +1,5 @@
 import { z } from 'zod';
-export const operations = ['chat','vision','decision','image.generate','image.edit','audio.transcribe','audio.synthesize','audio.understand','audio.music','audio.sfx','knowledge','workflow','evaluation','code'] as const;
+export const operations = ['chat','vision','decision','image.generate','image.edit','audio.transcribe','audio.synthesize','audio.understand','audio.music','audio.sfx','knowledge','workflow','evaluation','code','studio.tool'] as const;
 export const Task = z.object({
   idempotencyKey:z.string().min(1).max(180), operation:z.enum(operations), prompt:z.string().trim().min(1).max(150000),
   model:z.string().max(512).optional(), sessionId:z.string().uuid().optional(), profile:z.enum(['auto','fast','balanced','best']).default('auto'),

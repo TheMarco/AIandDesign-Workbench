@@ -1,0 +1,155 @@
+[
+  {
+    "id": "krea",
+    "name": "Create an image with Krea 2 Turbo",
+    "input": "prompt",
+    "draw": "krea_2_turbo_q8p.ckpt",
+    "output": "image/png",
+    "extension": "png",
+    "budgetGiB": 28
+  },
+  {
+    "id": "wan",
+    "name": "Generate a short video with Wan 2.2",
+    "input": "prompt-image",
+    "draw": "wan_v2.2_5b_ti2v_q8p.ckpt",
+    "output": "video/mp4",
+    "extension": "mp4",
+    "budgetGiB": 18
+  },
+  {
+    "id": "mask",
+    "name": "Select a subject with SAM 2.1",
+    "input": "point-image",
+    "family": "studio-vision",
+    "worker": "studio_vision.py",
+    "repos": [
+      "apple/coreml-sam2.1-small"
+    ],
+    "output": "image/png",
+    "extension": "png"
+  },
+  {
+    "id": "depth",
+    "name": "Create a depth map",
+    "input": "image",
+    "family": "studio-vision",
+    "worker": "studio_vision.py",
+    "repos": [
+      "apple/coreml-depth-anything-v2-small"
+    ],
+    "output": "image/png",
+    "extension": "png"
+  },
+  {
+    "id": "document",
+    "name": "Convert a PDF or page image to Markdown",
+    "input": "document",
+    "family": "studio-vision",
+    "worker": "studio_vision.py",
+    "repos": [
+      "ibm-granite/granite-docling-258M"
+    ],
+    "output": "text/markdown",
+    "extension": "md"
+  },
+  {
+    "id": "search",
+    "name": "Search project files by meaning",
+    "input": "source",
+    "family": "studio-search",
+    "worker": "studio_search.py",
+    "repos": [
+      "Qwen/Qwen3-Embedding-0.6B",
+      "Qwen/Qwen3-Reranker-0.6B"
+    ],
+    "output": "application/json",
+    "extension": "json"
+  },
+  {
+    "id": "transcribe",
+    "name": "Transcribe with Parakeet v3",
+    "input": "audio",
+    "family": "studio-parakeet",
+    "worker": "studio_sound.py",
+    "repos": [
+      "mlx-community/parakeet-tdt-0.6b-v3"
+    ],
+    "output": "application/json",
+    "extension": "json"
+  },
+  {
+    "id": "diarize",
+    "name": "Label speakers and timestamps",
+    "input": "audio",
+    "family": "studio-diarize",
+    "worker": "studio_sound.py",
+    "repos": [
+      "pyannote/speaker-diarization-community-1"
+    ],
+    "output": "application/json",
+    "extension": "json"
+  },
+  {
+    "id": "stems",
+    "name": "Split music into four stems",
+    "input": "audio",
+    "family": "studio-sound",
+    "worker": "studio_sound.py",
+    "repos": [
+      "facebookresearch/demucs"
+    ],
+    "output": "audio/wav",
+    "extension": "wav"
+  },
+  {
+    "id": "midi",
+    "name": "Transcribe an instrument to MIDI",
+    "input": "audio",
+    "family": "studio-midi",
+    "worker": "studio_sound.py",
+    "repos": [
+      "spotify/basic-pitch"
+    ],
+    "output": "audio/midi",
+    "extension": "mid"
+  },
+  {
+    "id": "mesh",
+    "name": "Create a textured mesh for Blender",
+    "input": "image",
+    "family": "studio-mesh",
+    "worker": "studio_mesh.py",
+    "repos": [
+      "stabilityai/stable-fast-3d",
+      "danielgatis/rembg-u2netp"
+    ],
+    "output": "model/gltf-binary",
+    "extension": "glb",
+    "dinoConfig": {
+      "architectures": [
+        "Dinov2Model"
+      ],
+      "attention_probs_dropout_prob": 0.0,
+      "drop_path_rate": 0.0,
+      "hidden_act": "gelu",
+      "hidden_dropout_prob": 0.0,
+      "hidden_size": 1024,
+      "image_size": 518,
+      "initializer_range": 0.02,
+      "layer_norm_eps": 1e-06,
+      "layerscale_value": 1.0,
+      "mlp_ratio": 4,
+      "model_type": "dinov2",
+      "num_attention_heads": 16,
+      "num_channels": 3,
+      "num_hidden_layers": 24,
+      "patch_size": 14,
+      "qkv_bias": true,
+      "torch_dtype": "float32",
+      "transformers_version": "4.31.0.dev0",
+      "use_swiglu_ffn": false
+    },
+    "dinoRevision": "47b73eefe95e8d44ec3623f8890bd894b6ea2d6c"
+  }
+]

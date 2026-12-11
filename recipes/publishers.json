@@ -1341,5 +1341,516 @@
         "gitBlob": "4d625a54ce31c6629f25dadcc7d878e771b40ef7"
       }
     ]
+  },
+  "Qwen/Qwen3-Embedding-0.6B": {
+    "repo": "Qwen/Qwen3-Embedding-0.6B",
+    "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    "gated": false,
+    "license": "apache-2.0",
+    "bytes": 1207487471,
+    "files": [
+      {
+        "name": "1_Pooling/config.json",
+        "bytes": 313,
+        "gitBlob": "b6291baabbc39f9792d6759883a47d7d5bd0fbcf"
+      },
+      {
+        "name": "README.md",
+        "bytes": 17237,
+        "gitBlob": "00a82ea60dfb1d8aed899c16e2b4f12673cd2f79"
+      },
+      {
+        "name": "config.json",
+        "bytes": 727,
+        "gitBlob": "cef2749ee93607b8f9a58ec72f4f6bfaf874e71d"
+      },
+      {
+        "name": "config_sentence_transformers.json",
+        "bytes": 215,
+        "gitBlob": "76aef3ade63553ebb698fe3c2a3264040ed093f8"
+      },
+      {
+        "name": "generation_config.json",
+        "bytes": 117,
+        "gitBlob": "d46f1983345269c582611bbedb3ca0a13f8e5f7b"
+      },
+      {
+        "name": "merges.txt",
+        "bytes": 1671853,
+        "gitBlob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 1191586416,
+        "sha256": "0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd"
+      },
+      {
+        "name": "modules.json",
+        "bytes": 349,
+        "gitBlob": "952a9b81c0bfd99800fabf352f69c7ccd46c5e43"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 11423705,
+        "sha256": "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 9706,
+        "gitBlob": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 2776833,
+        "gitBlob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    ]
+  },
+  "Qwen/Qwen3-Reranker-0.6B": {
+    "repo": "Qwen/Qwen3-Reranker-0.6B",
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "gated": false,
+    "license": "apache-2.0",
+    "bytes": 1207486774,
+    "files": [
+      {
+        "name": "1_LogitScore/config.json",
+        "bytes": 57,
+        "gitBlob": "d2c77fa4fc4e2bdba0fbd2caa97f7272f7c9e967"
+      },
+      {
+        "name": "README.md",
+        "bytes": 14742,
+        "gitBlob": "b8bfdef6c3cd9297bf8f5965c87edbee65a444aa"
+      },
+      {
+        "name": "chat_template.jinja",
+        "bytes": 741,
+        "gitBlob": "63b97f268a9ddb9c6b34e6d7d8ef531d1fee9cf4"
+      },
+      {
+        "name": "config.json",
+        "bytes": 727,
+        "gitBlob": "39784456e9de7a06590f8a4a38760ac1fb38d65e"
+      },
+      {
+        "name": "config_sentence_transformers.json",
+        "bytes": 325,
+        "gitBlob": "c6f8a7e0240028086cbce6b5c018874cf48cbeb7"
+      },
+      {
+        "name": "generation_config.json",
+        "bytes": 214,
+        "gitBlob": "e4f1d3193e99a3e5d7047edf56e93a6e933fa31b"
+      },
+      {
+        "name": "merges.txt",
+        "bytes": 1671853,
+        "gitBlob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 1191588280,
+        "sha256": "27cd75a405b9c1b46b59abfd88aaa209e6fed2a1972cde9b70e7659537c5e65b"
+      },
+      {
+        "name": "modules.json",
+        "bytes": 280,
+        "gitBlob": "008ceadb8aca5de2810344509a4ac73352f23428"
+      },
+      {
+        "name": "sentence_bert_config.json",
+        "bytes": 362,
+        "gitBlob": "813a773d3bf36aa61b1760d80070c9d72c87e270"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 11422654,
+        "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 9706,
+        "gitBlob": "7345216a0785dc7086e8c245b2a9d3896ce2b756"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 2776833,
+        "gitBlob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      }
+    ]
+  },
+  "apple/coreml-depth-anything-v2-small": {
+    "repo": "apple/coreml-depth-anything-v2-small",
+    "revision": "cfef6f6f2a70783dedc0bfae40cecbc2052285d3",
+    "gated": false,
+    "license": "apache-2.0",
+    "bytes": 49823022,
+    "files": [
+      {
+        "name": "DepthAnythingV2SmallF16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+        "bytes": 399433,
+        "sha256": "44ac97a3efcfd52113183fb2862ff59cd0368e9ec2e30a90a54980dd11407042"
+      },
+      {
+        "name": "DepthAnythingV2SmallF16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+        "bytes": 49419072,
+        "sha256": "fa60d9b6a155734f59029ebb882fd54e549bfaee3539c1a9cbd2cbbab64a0fed"
+      },
+      {
+        "name": "DepthAnythingV2SmallF16.mlpackage/Manifest.json",
+        "bytes": 617,
+        "gitBlob": "b1ff9c6ab81057143ea82aab2796a7e54e3a8823"
+      },
+      {
+        "name": "README.md",
+        "bytes": 3900,
+        "gitBlob": "ed82c7fa1e0ffcd2f01a5f52d8425fd731fcfdd1"
+      }
+    ]
+  },
+  "apple/coreml-sam2.1-small": {
+    "repo": "apple/coreml-sam2.1-small",
+    "revision": "883f5787eb0be35ce6965907a8bc1f5320a5a02e",
+    "gated": false,
+    "license": "apache-2.0",
+    "bytes": 93894523,
+    "files": [
+      {
+        "name": "README.md",
+        "bytes": 1512,
+        "gitBlob": "722f5111443154dcb9607718129e2999fa92f1c2"
+      },
+      {
+        "name": "SAM2_1SmallImageEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+        "bytes": 203631,
+        "sha256": "736602a3130875072f843df123ce3ceff41ec2f917a867da56f7c2264d81a567"
+      },
+      {
+        "name": "SAM2_1SmallImageEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+        "bytes": 81268288,
+        "sha256": "6128a58f10cbcb7797bd12a7ec1e05ab4e9f8c80bd14ed05bbc43a9c9935a9c3"
+      },
+      {
+        "name": "SAM2_1SmallImageEncoderFLOAT16.mlpackage/Manifest.json",
+        "bytes": 617,
+        "gitBlob": "e0faa7b364ee1ee55c114df3b7d7a90114e2aa78"
+      },
+      {
+        "name": "SAM2_1SmallMaskDecoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+        "bytes": 75167,
+        "sha256": "3536b71674dc706381f42833b55627fd3d1f2c1b68a365b49255284b4f7b55c7"
+      },
+      {
+        "name": "SAM2_1SmallMaskDecoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+        "bytes": 10222400,
+        "sha256": "dbc4910c434fee657ed9f001da7abcb467d2a37ac235099c6aa47628b122ec4e"
+      },
+      {
+        "name": "SAM2_1SmallMaskDecoderFLOAT16.mlpackage/Manifest.json",
+        "bytes": 617,
+        "gitBlob": "2cd3cc773e75ed5b1c9522cbd71bb79f03aa1a42"
+      },
+      {
+        "name": "SAM2_1SmallPromptEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+        "bytes": 20618,
+        "sha256": "3a83c167d8bd63e80f86349a78c2ab0527ce97eca1f848a4ce57fe5351241fa3"
+      },
+      {
+        "name": "SAM2_1SmallPromptEncoderFLOAT16.mlpackage/Data/com.apple.CoreML/weights/weight.bin",
+        "bytes": 2101056,
+        "sha256": "e29c6c65ef7754f8f6ed26155ca39ea703de3a7f576be5a7d3b8e29545059f31"
+      },
+      {
+        "name": "SAM2_1SmallPromptEncoderFLOAT16.mlpackage/Manifest.json",
+        "bytes": 617,
+        "gitBlob": "e231f6a44cc7dd50319522734c2a3c757953fa6d"
+      }
+    ]
+  },
+  "ibm-granite/granite-docling-258M": {
+    "repo": "ibm-granite/granite-docling-258M",
+    "revision": "cfc93c2fafd4b19bc7ea2f4206d4579d0ab9de6a",
+    "gated": false,
+    "license": "apache-2.0",
+    "bytes": 524818963,
+    "files": [
+      {
+        "name": "README.md",
+        "bytes": 21808,
+        "gitBlob": "9eb9e7dd6b9ba21fe9cf1873edae68d6475ead05"
+      },
+      {
+        "name": "added_tokens.json",
+        "bytes": 35,
+        "gitBlob": "2895b6710d6bb8d5e7cc5d1137d79eff8ad06df2"
+      },
+      {
+        "name": "chat_template.jinja",
+        "bytes": 588,
+        "gitBlob": "3b66e93d4b31ff6ba4fbea744407c43bad179212"
+      },
+      {
+        "name": "config.json",
+        "bytes": 1641,
+        "gitBlob": "6a652f5b56550a9291c6a6bb019ade3744a8c8bb"
+      },
+      {
+        "name": "generation_config.json",
+        "bytes": 169,
+        "gitBlob": "172b1f940804da1f6d8b8c2a807e0f3163122211"
+      },
+      {
+        "name": "merges.txt",
+        "bytes": 916646,
+        "gitBlob": "354558edcdbd64ca7abd407b8be3d5d09d39d781"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 515093104,
+        "sha256": "1cdad234deb1cde18ee6a586f849057f19851daf1fedce2e40aff791dbe46f61"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "bytes": 486,
+        "gitBlob": "893236748032d4bf033823d6a4a0d62b78b6bc0e"
+      },
+      {
+        "name": "processor_config.json",
+        "bytes": 68,
+        "gitBlob": "b3b1deadd0e6e18c2070fdb0c29074892ea58ffe"
+      },
+      {
+        "name": "special_tokens_map.json",
+        "bytes": 812,
+        "gitBlob": "e8e87b5f11beb05b0c8205811fc65d27d895ccc0"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 7153134,
+        "gitBlob": "d3eef61ed03b4b5f9a18bbd7c330a0ef7e5de02e"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 17774,
+        "gitBlob": "1b20bc7d876f053bf0bc1ef0fb25ef24e1ef6a61"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 1612698,
+        "gitBlob": "07fe068601babcefc22b1f9ce254ed0eede3d7fd"
+      }
+    ]
+  },
+  "lmstudio-community/Qwen3-Coder-Next-GGUF": {
+    "repo": "lmstudio-community/Qwen3-Coder-Next-GGUF",
+    "revision": "5da348a0eba5fb3744e6c6a336ebe2868737d9b3",
+    "gated": false,
+    "license": "apache-2.0",
+    "bytes": 48487034092,
+    "files": [
+      {
+        "name": "Qwen3-Coder-Next-Q4_K_M.gguf",
+        "bytes": 48487031968,
+        "sha256": "45a41e10dcf61d287ebd6ce52e25be11e3e65aff40c6d6d758186eddea1a9e96"
+      },
+      {
+        "name": "README.md",
+        "bytes": 2124,
+        "gitBlob": "c4786b54bf0be7549053173b06c76fefaeb4009f"
+      }
+    ]
+  },
+  "mlx-community/parakeet-tdt-0.6b-v3": {
+    "repo": "mlx-community/parakeet-tdt-0.6b-v3",
+    "revision": "ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15",
+    "gated": false,
+    "license": "cc-by-4.0",
+    "bytes": 2509042622,
+    "files": [
+      {
+        "name": "README.md",
+        "bytes": 1081,
+        "gitBlob": "2775a7563b1df0f1a13291973a3985163b88725f"
+      },
+      {
+        "name": "config.json",
+        "bytes": 244093,
+        "gitBlob": "4f469c2e92c981861f7ce6bcd940e608401d931e"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 2508288736,
+        "sha256": "05e01c7f396c298cf7d23f61da7b504adeab698f0aaeafd9c82d198625464592"
+      },
+      {
+        "name": "tokenizer.model",
+        "bytes": 360916,
+        "sha256": "eacec2b0a77f336d4a2ca4a25a7047575d3c2b74de47e997f4c205126ed3135e"
+      },
+      {
+        "name": "tokenizer.vocab",
+        "bytes": 101024,
+        "gitBlob": "3fa4c819f33b03e876ce33c0aa34866ed2b5e17a"
+      },
+      {
+        "name": "vocab.txt",
+        "bytes": 46772,
+        "gitBlob": "d2fc51742d86127c241018b728e72b3a336225a1"
+      }
+    ]
+  },
+  "pyannote/speaker-diarization-community-1": {
+    "repo": "pyannote/speaker-diarization-community-1",
+    "revision": "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee",
+    "gated": true,
+    "license": "cc-by-4.0",
+    "bytes": 32832557,
+    "files": [
+      {
+        "name": "README.md",
+        "bytes": 9978,
+        "gitBlob": "8356d6634d7b1074581dd36e2225887ec809326e"
+      },
+      {
+        "name": "config.yaml",
+        "bytes": 444,
+        "gitBlob": "4022db43960736338378fdb6b5a85cfdae198910"
+      },
+      {
+        "name": "embedding/README.md",
+        "bytes": 938,
+        "gitBlob": "d71f943e00016652680bef1e6c49fbc842e0d4c4"
+      },
+      {
+        "name": "embedding/pytorch_model.bin",
+        "bytes": 26646242,
+        "sha256": "6f10ff60898a1d185fa22e1d11e0bfa8a92efec811f11bca48cb8cafebefd929"
+      },
+      {
+        "name": "plda/README.md",
+        "bytes": 220,
+        "gitBlob": "5c01ad2e673203fe32a82d7a140eb817db9930b7"
+      },
+      {
+        "name": "plda/plda.npz",
+        "bytes": 133852,
+        "sha256": "9b77bcd840692710dd3496f62ecfeed8d8e5f002fd991b785079b244eab7d255"
+      },
+      {
+        "name": "plda/xvec_transform.npz",
+        "bytes": 134376,
+        "sha256": "325f1ce8e48f7e55e9c8aa47e05d2766b7c48c4b25b8de8dd751e7a4cc5fbe8f"
+      },
+      {
+        "name": "segmentation/pytorch_model.bin",
+        "bytes": 5906507,
+        "sha256": "7ad24338d844fb95985486eb1a464e32d229f6d7a03c9abe60f978bacf3f816e"
+      }
+    ]
+  },
+  "stabilityai/stable-fast-3d": {
+    "repo": "stabilityai/stable-fast-3d",
+    "revision": "f0c9a8ffd62cb1bbc8a7a53c9f87a0be1b6be778",
+    "gated": true,
+    "license": "other",
+    "bytes": 4024309453,
+    "files": [
+      {
+        "name": "LICENSE.md",
+        "bytes": 11726,
+        "gitBlob": "b07f871a39b333819b9a986ac2dbb7f6fcb7a95e"
+      },
+      {
+        "name": "README.md",
+        "bytes": 5430,
+        "gitBlob": "95005aada2bb323518c3c64ee3d78d4f4f339dfb"
+      },
+      {
+        "name": "config.yaml",
+        "bytes": 2405,
+        "gitBlob": "4a44aec5e6af76975afcaedae7e888b96412c832"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 4024289892,
+        "sha256": "a3416e1cf654e7d4f5e75f116cec2c3f0a14501a77d30c2f6068bbda178de388"
+      }
+    ]
+  },
+  "facebookresearch/demucs": {
+    "repo": "facebookresearch/demucs",
+    "revision": "e976d93ecc3865e5757426930257e200846a520a",
+    "gated": false,
+    "license": "mit",
+    "bytes": 84161481,
+    "files": [
+      {
+        "name": "LICENSE",
+        "bytes": 1087,
+        "gitBlob": "a45a376fb0fcd4a3de06b6c096e62028929a2dcb",
+        "url": "https://raw.githubusercontent.com/facebookresearch/demucs/e976d93ecc3865e5757426930257e200846a520a/LICENSE"
+      },
+      {
+        "name": "README.md",
+        "bytes": 18462,
+        "gitBlob": "fe7e77b992b7918eba9491119d313abf5bc3eff1",
+        "url": "https://raw.githubusercontent.com/facebookresearch/demucs/e976d93ecc3865e5757426930257e200846a520a/README.md"
+      },
+      {
+        "name": "htdemucs.yaml",
+        "bytes": 21,
+        "gitBlob": "0d5f2089fa3e1a0335d93de070f6802598cd4a4d",
+        "url": "https://raw.githubusercontent.com/facebookresearch/demucs/e976d93ecc3865e5757426930257e200846a520a/demucs/remote/htdemucs.yaml"
+      },
+      {
+        "name": "955717e8-8726e21a.th",
+        "bytes": 84141911,
+        "sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+        "url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th"
+      }
+    ]
+  },
+  "spotify/basic-pitch": {
+    "repo": "spotify/basic-pitch",
+    "revision": "fa5997af0a8210982619003269994a1be25eddf3",
+    "gated": false,
+    "license": "apache-2.0",
+    "bytes": 252125,
+    "files": [
+      {
+        "name": "LICENSE",
+        "bytes": 11384,
+        "gitBlob": "dc22a7345838b69ab77a02ff021584383b52d0e8",
+        "url": "https://raw.githubusercontent.com/spotify/basic-pitch/fa5997af0a8210982619003269994a1be25eddf3/LICENSE"
+      },
+      {
+        "name": "README.md",
+        "bytes": 10297,
+        "gitBlob": "97f122a9a1d27417553f7c25c6dd4683b0172e30",
+        "url": "https://raw.githubusercontent.com/spotify/basic-pitch/fa5997af0a8210982619003269994a1be25eddf3/README.md"
+      },
+      {
+        "name": "nmp.onnx",
+        "bytes": 230444,
+        "gitBlob": "c30e5f9438e798604b7177aa26be1fe64482f767",
+        "url": "https://raw.githubusercontent.com/spotify/basic-pitch/fa5997af0a8210982619003269994a1be25eddf3/basic_pitch/saved_models/icassp_2022/nmp.onnx"
+      }
+    ]
+  },
+  "danielgatis/rembg-u2netp": {
+    "repo": "danielgatis/rembg-u2netp",
+    "revision": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+    "gated": false,
+    "license": null,
+    "bytes": 4574861,
+    "files": [
+      {
+        "name": "u2netp.onnx",
+        "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+        "bytes": 4574861,
+        "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
+      }
+    ]
   }
 }

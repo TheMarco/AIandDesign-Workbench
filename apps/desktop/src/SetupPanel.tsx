@@ -73,7 +73,7 @@ export function SetupPanel({
         <div>
           <h2 id="setup-panel-title" style={{ margin: 0 }}>Set up Workbench</h2>
           <p className="wb-hint" style={{ margin: '4px 0 0' }}>
-            Pick one path to your first local result. Choose the models you want to install.
+            Choose what you want to do and where to store its models.
           </p>
         </div>
         <button
@@ -145,6 +145,7 @@ export function SetupPanel({
           </div>
         </div>
       )}
+      <button className="wb-btn wb-btn-primary" onClick={() => onScreen('models')}>Choose a task and install its models</button>
       <ol className="wb-setup-paths" style={{ margin: '12px 0 0', paddingLeft: 20 }}>
         <li>
           <strong>Speak a sentence.</strong> Built-in macOS voices, no download.{' '}
@@ -162,24 +163,6 @@ export function SetupPanel({
             Connections
           </button>{' '}
           <span className="wb-hint">to inspect.</span>
-        </li>
-        <li>
-          <strong>Chat without LM Studio.</strong> Install the runner, then pick a starter GGUF.{' '}
-          <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onTopic('run-text-models-without-lm-studio')}>
-            Guide
-          </button>{' '}
-          <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onScreen('models')}>
-            Models
-          </button>
-        </li>
-        <li>
-          <strong>Images, music, transcription.</strong> Needs a media engine download.{' '}
-          <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onScreen('models')}>
-            Models
-          </button>{' '}
-          <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onTopic('install-or-reconnect-a-media-engine')}>
-            Guide
-          </button>
         </li>
       </ol>
     </section>

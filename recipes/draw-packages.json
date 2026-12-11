@@ -1,0 +1,36 @@
+{
+  "krea": [
+    {
+      "name": "krea_2_turbo_q8p.ckpt",
+      "bytes": 13388873728,
+      "sha256": "d5c0771a00fae06a749378b56318a361b8f3aeec42feb617c5486ac0d014dc23"
+    },
+    {
+      "name": "qwen_3_vl_4b_q8p.ckpt",
+      "bytes": 4526047232,
+      "sha256": "be71703dbe695d2aee038539ac0a4dcba02a3ffdc4df4e5fe0b2c3f70a47c151"
+    },
+    {
+      "name": "qwen_image_vae_f16.ckpt",
+      "bytes": 254500864,
+      "sha256": "701e7c46ed6c2fa8036543780317e06d264374f9b4dbfc22f27c0b3181bb988a"
+    }
+  ],
+  "wan": [
+    {
+      "name": "wan_v2.2_5b_ti2v_q8p.ckpt",
+      "bytes": 5392019456,
+      "sha256": "e01bc2a772e1a4c5bb577fb2a98a9070638c359ecaf2ac62e6a017f517b9ab9b"
+    },
+    {
+      "name": "umt5_xxl_encoder_q8p.ckpt",
+      "bytes": 6883270656,
+      "sha256": "72ef62d22c09a3b764ac9e6fe0100f4029619fb3ff8ccec3432e509487b29831"
+    },
+    {
+      "name": "wan_v2.2_video_vae_f16.ckpt",
+      "bytes": 1412681728,
+      "sha256": "5e4dc4638ff09ed3a0173f907a78d2dde90c56ef855070059b594dd0c7a75a1e"
+    }
+  ]
+}

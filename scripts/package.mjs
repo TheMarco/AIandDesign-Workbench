@@ -13,5 +13,7 @@ copyFileSync('dist/process-info',path.join(base,'process-info'));
 copyFileSync('apps/service/guardian.cjs',path.join(base,'guardian.cjs'));
 for(const name of ['service.cjs','cli.cjs'])if(existsSync('dist/'+name))copyFileSync('dist/'+name,path.join(base,name));
 copyFileSync(path.resolve(path.dirname(require.resolve('better-sqlite3/package.json')),'build/Release/better_sqlite3.node'),path.join(base,'better_sqlite3.node'));
-for(const name of ['workers','recipes'])if(existsSync(name))cpSync(name,path.join(base,name),{recursive:true,filter:file=>!file.includes('__pycache__')});
+mkdirSync(path.join(base,'scripts'),{recursive:true});
+copyFileSync('scripts/setup-studio-worker.sh',path.join(base,'scripts/setup-studio-worker.sh'));
+for(const name of ['workers','recipes','environments'])if(existsSync(name))cpSync(name,path.join(base,name),{recursive:true,filter:file=>!file.includes('__pycache__')});
 execFileSync(path.resolve('node_modules/.bin/tauri'),['build','--bundles','app',...process.argv.slice(2)],{cwd:'apps/desktop',stdio:'inherit'});

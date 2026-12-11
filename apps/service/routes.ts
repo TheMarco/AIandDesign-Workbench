@@ -16,6 +16,7 @@ import {readReceipt,reconcileReceipt} from '../../packages/tools';
 import {CheckGrant} from '../../packages/tools/checks';
 import {fit} from '../../packages/core/calibration';
 import {registerDraw} from '../../packages/adapters/draw-things';
+import {taskSetupRoutes} from './task-setup';
 import {catalogRoutes} from './catalog';
 import {publishers,verifyPublisher} from '../../packages/adapters/acquire';
 const param=(r:any,k='id')=>String(r.params[k]);
@@ -79,21 +80,22 @@ export function routes(app:FastifyInstance,store:Store){
   ...['image.generate','image.edit'].map(operation=>{const m=inv.models.find(m=>m.runtime==='Draw Things'&&m.operations.includes(operation));return {id:'drawthings:flux3-klein-distilled:'+operation,name:'FLUX 3 Image Klein · Draw Things',operation,status:m?.available?(store.setting<string[]>('verified-recipes',[]).includes(m.fingerprint)?'verified':'registered'):'not installed',reason:m?.reason||'Native Q8P distilled pipeline with 16-step sampling.',source:'Draw Things / Black Forest Labs'}}),
   ...inv.models.filter(m=>['macOS Speech','faster-whisper','ComfyUI','whisper.cpp'].includes(m.runtime)).map(m=>({id:m.id,name:m.name,operation:m.operations[0],status:m.available?'ready':'blocked',reason:m.reason||'Installed locally',source:m.path})),
   ...catalog().map(r=>({id:r.id,name:r.name,operation:operationFor(r),status:inv.models.some(m=>m.recipe===r.id&&m.available)?(store.setting<string[]>('verified-recipes',[]).includes(inv.models.find(m=>m.recipe===r.id)!.fingerprint)?'verified':'registered'):'not installed',reason:'Requires the locked runtime and complete local components.',source:r.source.repo,details:r}))]});
- async function registerRecipe(id:string,dir:string){
+ async function registerRecipe(id:string,dir:string,python?:string){
   const recipe=catalog().find(v=>v.id===id);if(!recipe||recipe.validation_status==='unavailable')throw Error('Unsupported recipe.');
   if(!path.isAbsolute(dir)||!statSync(dir).isDirectory())throw Error('Select a local model directory.');const actual=realpathSync(dir);
-  const operation=operationFor(recipe);if(!existsSync(workerPython(operation,recipe.id)))throw new Fault('PIPELINE_INCOMPLETE','Install the recipe’s pinned environment first.');
+  const operation=operationFor(recipe);if(!existsSync(python??workerPython(operation,recipe.id)))throw new Fault('PIPELINE_INCOMPLETE','Install the recipe’s pinned environment first.');
   const pinned=recipe.source.weights&&publishers()[recipe.source.weights];
   if(pinned)await verifyPublisher(actual,pinned);
   const manifest:{path:string;bytes:number;mtime:number}[]=[];
   function inspect(folder:string,depth=0){if(depth>8||manifest.length>5000)throw Error('Component manifest exceeds limits.');for(const e of readdirSync(folder,{withFileTypes:true})){const p=path.join(folder,e.name);if(e.name.startsWith('.'))continue;if(e.isSymbolicLink())throw new Fault('PIPELINE_INCOMPLETE','Managed pipeline registration requires physical component files: '+e.name);if(e.isDirectory())inspect(p,depth+1);else if(statSync(p).isFile()){const s=statSync(p);manifest.push({path:path.relative(actual,p),bytes:s.size,mtime:s.mtimeMs})}}}
   inspect(actual);if(!manifest.some(f=>/\.(safetensors|npz|bin)$/.test(f.path)))throw new Fault('PIPELINE_INCOMPLETE','No local model weights found.');
-  const fingerprint=digest(JSON.stringify([id,pinned?pinned.revision:actual,recipe,manifest.sort((a,b)=>a.path.localeCompare(b.path))])),model:ExtraModel={id:recipe.id,name:recipe.name,family:recipe.id,runtime:operation==='chat'?'MLX':'Python worker',format:'Local pipeline',bytes:manifest.reduce((s,f)=>s+f.bytes,0),providerKey:id,path:actual,fingerprint,operations:[operation],instances:[],context:operation==='chat'?8192:null,available:true,recipe:id};
+  const fingerprint=digest(JSON.stringify([id,pinned?pinned.revision:actual,recipe,manifest.sort((a,b)=>a.path.localeCompare(b.path))])),model:ExtraModel={id:recipe.id,name:recipe.name,family:recipe.id,runtime:operation==='chat'?'MLX':'Python worker',format:'Local pipeline',bytes:manifest.reduce((s,f)=>s+f.bytes,0),providerKey:id,path:actual,fingerprint,operations:[operation],instances:[],context:operation==='chat'?8192:null,available:true,recipe:id,python};
   const readOnlyLease={owned(){},resident(){},external(){},materialized(){},uncertain(){}};
   await invokeWorker(model,operation,'Component preflight',[],[],{}, {signal:AbortSignal.timeout(30000),lease:readOnlyLease,phase(){},delta(){}},store,true);
   const installed=store.setting<ExtraModel[]>('installed-recipes',[]).filter(m=>m.id!==model.id);store.set('installed-recipes',[...installed,model]);await inv.refreshAfterChange();return model;
  }
  catalogRoutes(app,jobs,registerRecipe);
+ taskSetupRoutes(app,jobs,registerRecipe);
  app.post(base+'/recipes/install',r=>{
   const q=z.object({id:z.string(),path:z.string()}).strict().parse(r.body);
   return registerRecipe(q.id,q.path);

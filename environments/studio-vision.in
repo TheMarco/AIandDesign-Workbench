@@ -1,0 +1,8 @@
+coremltools==9.0
+Pillow==11.3.0
+numpy==2.2.6
+pypdfium2==4.30.0
+docling-core==2.110.0
+transformers==4.57.1
+torch==2.9.1
+torchvision==0.24.1
