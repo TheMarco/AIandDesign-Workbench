@@ -134,7 +134,7 @@ Set up **Generate video with sound using LTX-2.3 Distilled** on your model drive
 1. In **Models → Set up a task**, choose **Make a video with sound (MiniMax H3)**. Read the community license. It excludes the United States, United Kingdom, European Union and South Korea. Continue only if your use is authorized. [MiniMax H3 license](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
 2. Select a model drive and install. Setup lists 66.4 GB of weights, separate rendering workspace and an estimated 86 GiB of unified memory. The download includes the Draw Things components for video, audio and text encoding.
 3. Click **Open task**. Choose a PNG or JPEG for the opening frame, or leave the image blank. Try “A kettle starts whistling. Steam curls upward while the camera slowly moves closer.”
-4. Start with the defaults of 1344 × 768, 124 frames and 50 steps. At 24 fps that is about five seconds. Workbench rounds frame counts to the engine's supported lengths. Click **Run Studio tool**. Play the MP4 with sound in the result, or reopen it from **Runs**. Powered by MiniMax H3. [Publisher model card](https://huggingface.co/MiniMaxAI/MiniMax-H3)
+4. For a short preview, try 704 × 448, 39 frames and 24 steps. That produces 1.6 seconds at 24 fps. The default 1344 × 768, 124-frame shot lasts about five seconds and uses 50 steps. Workbench rounds frame counts to the engine's supported lengths. Click **Run Studio tool**. Play the MP4 with sound in the result, or reopen it from **Runs**. Powered by MiniMax H3. [Publisher model card](https://huggingface.co/MiniMaxAI/MiniMax-H3)
 
 ### Create or edit a poster with Ideogram 4.6 Dev
 
@@ -144,7 +144,7 @@ Set up **Generate video with sound using LTX-2.3 Distilled** on your model drive
 
 ### Enlarge an image or clean up a recording
 
-Set up **Upscale an image 4× with Real-ESRGAN** or **Clean up speech with DeepFilterNet3**. In Media history, choose **Upscale 4×** on a PNG or JPEG, or **Clean up speech** on an audio file. Workbench selects the file and tool. Click **Run Studio tool** and compare the result with your original. You can also upload a new file from **Media → Studio tools**. The upscaler writes a PNG at four times the width and height. Speech cleanup writes a 48 kHz WAV. All four recipes in this section run without LM Studio.
+Set up **Upscale an image 4× with Real-ESRGAN** or **Clean up speech with DeepFilterNet3**. In Media history, choose **Upscale 4×** on a PNG or JPEG, or **Clean up speech** on an audio file. Workbench selects the file and tool. Click **Run Studio tool** and compare the result with your original. You can also upload a new file from **Media → Studio tools**. The upscaler writes a PNG at four times the width and height. Speech cleanup writes a 48 kHz WAV. These tools run locally without LM Studio.
 
 ### Make a second colorway
 
