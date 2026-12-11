@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowsClockwise, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, CheckCircle, Sparkle, WarningCircle, X } from '@phosphor-icons/react';
 import { api } from './api';
 import { errMsg } from './types';
 import { ErrorNote } from './ui';
@@ -21,8 +21,21 @@ function gib(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 }
 
-function ReadyBadge({ ready, readyText = 'Ready', notText = 'Not yet' }: { ready: boolean; readyText?: string; notText?: string }): React.JSX.Element {
-  return <span className={`wb-badge ${ready ? 'ok' : 'warn'}`}>{ready ? readyText : notText}</span>;
+function ReadyBadge({
+  ready,
+  readyText = 'Ready',
+  notText = 'Not yet',
+}: {
+  ready: boolean;
+  readyText?: string;
+  notText?: string;
+}): React.JSX.Element {
+  return (
+    <span className={`wb-badge ${ready ? 'ok' : 'warn'}`}>
+      {ready ? <CheckCircle size={12} weight="fill" /> : <WarningCircle size={12} weight="fill" />}
+      <span>{ready ? readyText : notText}</span>
+    </span>
+  );
 }
 
 export function SetupPanel({
@@ -70,103 +83,112 @@ export function SetupPanel({
   }
 
   return (
-    <section className="wb-surface" aria-labelledby="setup-panel-title" aria-label="First-run setup">
-      <div className="wb-row" style={{ justifyContent: 'space-between' }}>
+    <section
+      className="wb-surface wb-stack"
+      style={{ padding: '15px 18px' }}
+      aria-labelledby="setup-panel-title"
+      aria-label="First-run setup"
+    >
+      <div className="wb-row-between" style={{ alignItems: 'flex-start' }}>
         <div>
-          <h2 id="setup-panel-title" style={{ margin: 0 }}>Set up Workbench</h2>
-          <p className="wb-hint" style={{ margin: '4px 0 0' }}>
-            Choose what you want to do and where to store its models.
+          <h2 id="setup-panel-title" className="wb-section-title" style={{ margin: 0 }}>
+            <Sparkle size={15} style={{ color: 'var(--accent)' }} />
+            <span>Quick setup</span>
+          </h2>
+          <p className="wb-hint" style={{ marginTop: 3 }}>
+            Pick a task to install local models, or use a runtime already running on this Mac.
           </p>
         </div>
         <button
           type="button"
-          className="wb-btn wb-btn-ghost wb-btn-sm"
+          className="wb-btn wb-btn-ghost wb-btn-xs"
           onClick={onDismiss}
           aria-label="Dismiss setup panel"
         >
-          <X size={14} weight="bold" />
+          <X size={13} weight="bold" />
           <span>Dismiss</span>
         </button>
       </div>
 
       {loading ? (
-        <p className="wb-hint" role="status">Checking this Mac…</p>
+        <p className="wb-hint" role="status">
+          Checking this Mac…
+        </p>
       ) : error && !info ? (
-        <div>
+        <div className="wb-stack-sm">
           <ErrorNote error={error} />
-          <div className="wb-row" style={{ marginTop: 8 }}>
+          <div className="wb-row">
             <button
               type="button"
-              className="wb-btn wb-btn-secondary wb-btn-sm"
+              className="wb-btn wb-btn-secondary wb-btn-xs"
               onClick={() => void refresh()}
               disabled={refreshing}
             >
-              <ArrowsClockwise size={14} />
+              <ArrowsClockwise size={13} />
               <span>{refreshing ? 'Retrying…' : 'Retry'}</span>
             </button>
           </div>
         </div>
       ) : (
-        <div>
-          <div className="wb-row" style={{ marginTop: 8 }} aria-label="Setup status">
-            <ReadyBadge ready={Boolean(info?.chatReady)} readyText="Chat model found" notText="Chat model needed" />
-            <ReadyBadge ready={Boolean(info?.voiceReady)} readyText="System voice available" notText="System voice unavailable" />
+        <div className="wb-stack-sm">
+          <div className="wb-row" aria-label="Setup status">
+            <ReadyBadge
+              ready={Boolean(info?.chatReady)}
+              readyText="Chat model ready"
+              notText="Chat model needed"
+            />
+            <ReadyBadge
+              ready={Boolean(info?.voiceReady)}
+              readyText="macOS voices ready"
+              notText="Voice unavailable"
+            />
             <ReadyBadge
               ready={Boolean(info?.lmConnected)}
               readyText="LM Studio connected"
               notText="LM Studio off"
             />
-            <ReadyBadge
-              ready={Boolean(info?.llamaInstalled)}
-              readyText="Standalone chat runner found"
-              notText="Standalone chat runner missing"
-            />
+            {info?.llamaInstalled && <ReadyBadge ready readyText="Standalone runner found" />}
           </div>
-          <p className="wb-hint wb-tabular" style={{ margin: '8px 0 0' }}>
-            Memory {gib(info?.availableBytes ?? NaN)} available of {gib(info?.totalBytes ?? NaN)} ·
-            model budget {gib(info?.budgetBytes ?? NaN)} · folder {info?.modelDirectory || '—'}
-          </p>
-          {info && !info.llamaInstalled && (
-            <p className="wb-hint" style={{ margin: '4px 0 0' }}>
-              For standalone chat, install llama.cpp and choose a GGUF model.
-              The standalone chat guide walks through both.
-            </p>
-          )}
-          {error && <ErrorNote error={error} />}
 
-          <div className="wb-row" style={{ marginTop: 12 }}>
+          <div className="wb-row" style={{ paddingTop: 2 }}>
+            <button type="button" className="wb-btn wb-btn-primary wb-btn-sm" onClick={onTaskSetup}>
+              <Sparkle size={14} weight="fill" />
+              <span>Choose a task &amp; install models</span>
+            </button>
+            <button
+              type="button"
+              className="wb-btn wb-btn-secondary wb-btn-sm"
+              onClick={() => onScreen('media')}
+            >
+              Try macOS speech
+            </button>
             <button
               type="button"
               className="wb-btn wb-btn-ghost wb-btn-sm"
+              onClick={() => onTopic('connect-lm-studio-for-chat')}
+            >
+              LM Studio guide
+            </button>
+            <button
+              type="button"
+              className="wb-btn wb-btn-ghost wb-btn-xs"
+              style={{ marginLeft: 'auto' }}
               onClick={() => void refresh()}
               disabled={refreshing}
+              title="Re-scan local runtimes"
             >
-              <ArrowsClockwise size={14} />
-              <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
+              <ArrowsClockwise size={13} />
+              <span>{refreshing ? 'Checking…' : 'Refresh'}</span>
             </button>
           </div>
+
+          <p className="wb-hint wb-tabular">
+            {gib(info?.availableBytes ?? NaN)} free of {gib(info?.totalBytes ?? NaN)} · model budget{' '}
+            {gib(info?.budgetBytes ?? NaN)}
+          </p>
+          {error && <ErrorNote error={error} />}
         </div>
       )}
-      <button className="wb-btn wb-btn-primary" onClick={onTaskSetup}>Choose a task and install its models</button>
-      <ol className="wb-setup-paths" style={{ margin: '12px 0 0', paddingLeft: 20 }}>
-        <li>
-          <strong>Speak a sentence.</strong> Built-in macOS voices, no download.{' '}
-          <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onScreen('media')}>
-            Media
-          </button>{' '}
-          <span className="wb-hint">then Speak.</span>
-        </li>
-        <li>
-          <strong>Chat with LM Studio.</strong> Fastest if LM Studio already runs.{' '}
-          <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onTopic('connect-lm-studio-for-chat')}>
-            Guide
-          </button>{' '}
-          <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onScreen('connections')}>
-            Connections
-          </button>{' '}
-          <span className="wb-hint">to inspect.</span>
-        </li>
-      </ol>
     </section>
   );
 }

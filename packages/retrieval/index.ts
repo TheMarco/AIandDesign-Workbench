@@ -356,7 +356,7 @@ function enumerateGitFiles(canonical: string): { files: string[]; ignoredCount: 
 export class Knowledge {
   private readonly db: KnowledgeDatabase;
 
-  constructor(db: KnowledgeDatabase) {
+  constructor(db: KnowledgeDatabase, private readonly onSourceRemoved?: () => void) {
     this.db = db;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS sources (
@@ -900,6 +900,8 @@ export class Knowledge {
       this.db.prepare('DELETE FROM chunks_fts WHERE sourceId = ?').run(id);
       this.db.prepare('DELETE FROM indexed_files WHERE sourceId = ?').run(id);
       this.db.prepare('DELETE FROM sources WHERE id = ?').run(id);
+      // Related permissions must be revoked in the same transaction.
+      this.onSourceRemoved?.();
       this.db.exec('COMMIT');
     } catch (err) {
       try {

@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowCounterClockwise,
+  CaretDown,
   ChatText,
   Code,
   Compass,
   Eye,
+  FolderSimple,
   GitBranch,
   Image as ImageIcon,
   MagnifyingGlass,
+  Paperclip,
   PaperPlaneTilt,
   PencilSimple,
   Plus,
+  Question,
   SidebarSimple,
   SlidersHorizontal,
   SpeakerHigh,
@@ -19,11 +23,12 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { api, assetUrl } from '../api';
+import { useWorkspaceMode } from '../theme';
 import {
+  BrandMark,
   CopyButton,
   Empty,
   ErrorNote,
-  JobFeedback,
   MarkdownContent,
   ResultMeta,
   SkeletonList,
@@ -55,6 +60,7 @@ import {
 const STARTERS: {
   op: 'chat' | 'vision' | 'code';
   label: string;
+  pillLabel: string;
   desc: string;
   prompt: string;
   icon: React.ReactNode;
@@ -62,70 +68,96 @@ const STARTERS: {
   {
     op: 'chat',
     label: 'Chat & synthesize',
+    pillLabel: 'Draft a checklist',
     desc: 'Draft checklists, reason through problems, or summarize local notes.',
-    prompt: 'Turn these notes into a clear, ordered checklist: ceramic cup, tissue paper, fragile label, customs form.',
-    icon: <ChatText size={16} weight="duotone" />,
+    prompt:
+      'Turn these notes into a clear, ordered checklist: ceramic cup, tissue paper, fragile label, customs form.',
+    icon: <ChatText size={15} weight="duotone" />,
   },
   {
     op: 'vision',
     label: 'Inspect an image',
+    pillLabel: 'Describe a photo',
     desc: 'Describe a photo, extract visible text, or check product details locally.',
-    prompt: 'Describe the main subject, materials, and lighting in this image in three concise bullet points.',
-    icon: <Eye size={16} weight="duotone" />,
+    prompt:
+      'Describe the main subject, materials, and lighting in this image in three concise bullet points.',
+    icon: <Eye size={15} weight="duotone" />,
   },
   {
     op: 'code',
     label: 'Repository task',
+    pillLabel: 'Explore a project folder',
     desc: 'Run a scoped coding task in an isolated Git worktree and review the patch.',
     prompt: 'Inspect this repository and summarize the entry points and test commands.',
-    icon: <Code size={16} weight="duotone" />,
+    icon: <Code size={15} weight="duotone" />,
   },
 ];
 
-export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, setupPanel }: {
+export function WorkbenchView({
+  onJobsChanged,
+  initialBinding,
+  initialVision,
+  setupPanel,
+  onOpenHelp,
+  onOpenSetup,
+}: {
   initialVision?: boolean;
   initialBinding?: string;
   onJobsChanged: () => void;
   setupPanel: React.ReactNode;
+  onOpenHelp?: () => void;
+  onOpenSetup?: () => void;
 }): React.JSX.Element {
+  const { isPower } = useWorkspaceMode();
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [sessionFilter, setSessionFilter] = useState('');
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
-  const [op, setOp] = useState<'chat' | 'vision' | 'code'>(initialVision?'vision':'chat');
+  const [op, setOp] = useState<'chat' | 'vision' | 'knowledge' | 'code'>(initialVision ? 'vision' : 'chat');
   const [profile, setProfile] = useState<Profile>('auto');
-  const [model, setModel] = useState(initialBinding??'');
+  const [model, setModel] = useState(initialBinding ?? '');
   const [visionAsset, setVisionAsset] = useState('');
-  const [codeSource, setCodeSource] = useState('');
+  const [sourceId, setSourceId] = useState('');
   const [preview, setPreview] = useState<RoutePreview | null>(null);
+  const previewVersion = useRef(0);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [trackId, setTrackId] = useState<string | null>(null);
+  const sessionVersion = useRef(0);
   const [models, setModels] = useState<Model[] | null>(null);
   const [assets, setAssets] = useState<AssetRec[] | null>(null);
   const [sources, setSources] = useState<KnowledgeSource[] | null>(null);
   const [retryable, setRetryable] = useState(false);
   const [routingOpen, setRoutingOpen] = useState(false);
-  const [sessionsOpen, setSessionsOpen] = useState(() => !window.matchMedia('(max-width: 900px)').matches);
+  const [attachOpen, setAttachOpen] = useState(Boolean(initialVision));
+  const [sessionsOpen, setSessionsOpen] = useState(false);
+  const sessionsTouched = useRef(false);
 
   const lastAttempt = useRef<{ fp: string; key: string } | null>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const followLatest = useRef(false);
-  const live = usePollJob(trackId);
+  // The coordinator runs turns in session order. Follow the oldest pending
+  // turn, including when a user reopens a conversation with queued replies.
+  const live = usePollJob(detail?.jobs.find(isActive)?.id ?? null);
   const toast = useToast();
 
   const loadSessions = useCallback(async () => {
     try {
-      setSessions(await api<Session[]>('/sessions'));
+      const next = await api<Session[]>('/sessions');
+      setSessions(next);
+      // Keep the canvas completely uncluttered when there are 0 sessions;
+      // in Power mode open the rail automatically if sessions exist.
+      if (!sessionsTouched.current && next.length > 0 && isPower && !window.matchMedia('(max-width: 900px)').matches) {
+        setSessionsOpen(true);
+      }
       setLoadError(null);
     } catch (e) {
       setLoadError(errMsg(e));
     }
-  }, []);
+  }, [isPower]);
 
   const loadOptions = useCallback(async () => {
     try {
@@ -150,19 +182,13 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
     void loadOptions();
   }, [loadSessions, loadOptions]);
 
-  const openedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!live || isActive(live)) return;
+    setDetail(current => current?.id === live.sessionId
+      ? { ...current, jobs: current.jobs.map(job => job.id === live.id ? live : job) }
+      : current);
     void loadSessions();
     onJobsChanged();
-    if (live.sessionId && openedFor.current !== live.id) {
-      openedFor.current = live.id;
-      api<SessionDetail>(`/sessions/${live.sessionId}`)
-        .then((next) => {
-          setDetail(next);
-        })
-        .catch(() => {});
-    }
   }, [live, loadSessions, onJobsChanged]);
 
   const scrollToLatest = useCallback(() => {
@@ -171,13 +197,14 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
   }, []);
 
   useLayoutEffect(() => {
+    if (!viewportRef.current || !threadRef.current) return;
     const observer = new ResizeObserver(scrollToLatest);
-    observer.observe(viewportRef.current!);
-    observer.observe(threadRef.current!);
+    observer.observe(viewportRef.current);
+    observer.observe(threadRef.current);
     return () => observer.disconnect();
   }, [scrollToLatest]);
 
-  useLayoutEffect(scrollToLatest, [detail, trackId, scrollToLatest]);
+  useLayoutEffect(scrollToLatest, [detail, live, scrollToLatest]);
 
   const setupVisible = Boolean(setupPanel);
   useLayoutEffect(() => {
@@ -187,21 +214,32 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
     }
   }, [setupVisible]);
 
-  // Read aloud state
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    previewVersion.current++;
+    setPreview(null);
+  }, [detail, op, prompt, model, profile, sourceId, visionAsset]);
+
+  // One owner for submission, synthesis and playback. A late response from an
+  // earlier turn must never start audio or stop a newer turn.
+  type Speech = { jobId?: string; audio?: HTMLAudioElement; url?: string };
+  const speechRef = useRef<Speech | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
 
+  function cancelSynthesis(id: string): void {
+    void api(`/jobs/${id}/cancel`, {}).catch(() => {});
+  }
+
   function stopSpeaking(): void {
-    const el = audioRef.current;
-    audioRef.current = null;
+    const speech = speechRef.current;
+    speechRef.current = null;
+    if (speech?.jobId) cancelSynthesis(speech.jobId);
+    const el = speech?.audio;
     if (el) {
-      try {
-        el.pause();
-      } catch {
-        /* already stopped */
-      }
+      el.onended = el.onerror = null;
+      el.pause();
       el.removeAttribute('src');
     }
+    if (speech?.url) URL.revokeObjectURL(speech.url);
     setSpeakingId(null);
   }
 
@@ -215,25 +253,27 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
   }, []);
 
   async function openSession(id: string): Promise<void> {
+    const version = ++sessionVersion.current;
     stopSpeaking();
     try {
       const session = await api<SessionDetail>(`/sessions/${id}`);
+      if (version !== sessionVersion.current) return;
       followLatest.current = true;
       setDetail(session);
-      setTrackId(null);
       setSubmitError(null);
     } catch (e) {
-      setSubmitError(errMsg(e));
+      if (version === sessionVersion.current) setSubmitError(errMsg(e));
     }
   }
 
   function newChat(): void {
+    sessionVersion.current++;
     stopSpeaking();
     followLatest.current = false;
     if (viewportRef.current) viewportRef.current.scrollTop = 0;
     setDetail(null);
-    setTrackId(null);
-    openedFor.current = null;
+    lastAttempt.current = null;
+    clearAttachment();
     setPrompt('');
     setPreview(null);
     setSubmitError(null);
@@ -242,6 +282,7 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
   }
 
   async function branchFrom(sessionId: string, throughJob: string): Promise<void> {
+    const version = ++sessionVersion.current;
     stopSpeaking();
     setSubmitError(null);
     try {
@@ -249,30 +290,29 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
         `/sessions/${sessionId}/branch`,
         { throughJob },
       );
-      openedFor.current = null;
-      setTrackId(null);
       await loadSessions();
       const session = await api<SessionDetail>(`/sessions/${s.id}`);
+      if (version !== sessionVersion.current) return;
       followLatest.current = true;
       setDetail(session);
       toast.push('Branched into a new session', 'ok');
     } catch (e) {
-      setSubmitError(errMsg(e));
+      if (version === sessionVersion.current) setSubmitError(errMsg(e));
     }
   }
 
   function buildTask(): TaskBody | null {
     const p = prompt.trim();
     if (!p) {
-      setSubmitError('Enter a task before submitting.');
+      setSubmitError('Enter a message before sending.');
       return null;
     }
     if (op === 'vision' && !visionAsset) {
-      setSubmitError('Pick or upload an image asset for the vision task.');
+      setSubmitError('Choose or upload an image to ask about it.');
       return null;
     }
-    if (op === 'code' && !codeSource) {
-      setSubmitError('Pick a workspace source for the code task.');
+    if ((op === 'code' || op === 'knowledge') && !sourceId) {
+      setSubmitError(op === 'code' ? 'Choose a Git repository root for this code task.' : 'Choose a folder to search.');
       return null;
     }
     const fields = {
@@ -280,7 +320,7 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
       model: model || undefined,
       sessionId: detail?.id,
       ...(op === 'vision' ? { assets: [visionAsset] } : {}),
-      ...(op === 'code' ? { options: { sourceId: codeSource } } : {}),
+      ...(op === 'code' || op === 'knowledge' ? { options: { sourceId } } : {}),
     };
     const fp = JSON.stringify({ op, p, ...fields });
     const prev = lastAttempt.current;
@@ -292,13 +332,16 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
   async function doPreview(): Promise<void> {
     const body = buildTask();
     if (!body) return;
+    const version = previewVersion.current;
     setPreviewBusy(true);
     setSubmitError(null);
     try {
-      setPreview(await api<RoutePreview>('/route/preview', body));
+      const next = await api<RoutePreview>('/route/preview', body);
+      if (version !== previewVersion.current) return;
+      setPreview(next);
       setRoutingOpen(true);
     } catch (e) {
-      setSubmitError(errMsg(e));
+      if (version === previewVersion.current) setSubmitError(errMsg(e));
     } finally {
       setPreviewBusy(false);
     }
@@ -308,19 +351,26 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
     if (submitBusy || !prompt.trim()) return;
     const body = buildTask();
     if (!body) return;
+    const version = ++sessionVersion.current;
     stopSpeaking();
     setSubmitBusy(true);
     setSubmitError(null);
     setRetryable(false);
     try {
       const j = await api<Job>('/jobs', body);
+      onJobsChanged();
+      void loadSessions();
+      if (version !== sessionVersion.current) return;
       lastAttempt.current = null;
       followLatest.current = true;
-      setTrackId(j.id);
-      openedFor.current = null;
-      setPrompt('');
-      onJobsChanged();
+      setDetail(current => {
+        if (current?.id !== j.sessionId) return { id: j.sessionId, title: j.prompt.slice(0, 80), jobs: [j] };
+        if (current.jobs.some(job => job.id === j.id)) return current;
+        return { ...current, jobs: [...current.jobs, j] };
+      });
+      setPrompt(current => current === prompt ? '' : current);
     } catch (e) {
+      if (version !== sessionVersion.current) return;
       setSubmitError(errMsg(e));
       setRetryable(true);
     } finally {
@@ -340,16 +390,26 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
 
   async function speak(jobId: string): Promise<void> {
     stopSpeaking();
+    const speech: Speech = {};
+    speechRef.current = speech;
+    setSpeakingId(jobId);
     setSubmitError(null);
     try {
       const started = await api<Job>(`/jobs/${jobId}/speak`, {
         idempotencyKey: crypto.randomUUID(),
       });
-      setSpeakingId(jobId);
+      if (speechRef.current !== speech) {
+        cancelSynthesis(started.id);
+        return;
+      }
+      speech.jobId = started.id;
       let asset: string | null = null;
       for (let i = 0; i < 60; i++) {
+        if (speechRef.current !== speech) return;
         const j = await api<Job>(`/jobs/${started.id}`);
+        if (speechRef.current !== speech) return;
         if (!isActive(j)) {
+          speech.jobId = undefined;
           asset = (j.result as { assetId?: string } | null | undefined)?.assetId ?? null;
           if (!asset) throw new Error(j.error || 'No speech audio was produced.');
           break;
@@ -358,15 +418,22 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
       }
       if (!asset) throw new Error('Speech synthesis timed out.');
       const url = await assetUrl(asset);
+      if (speechRef.current !== speech) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      speech.url = url;
       const el = new Audio(url);
-      audioRef.current = el;
-      el.onended = () => stopSpeaking();
+      speech.audio = el;
+      el.onended = () => { if (speechRef.current === speech) stopSpeaking(); };
       el.onerror = () => {
+        if (speechRef.current !== speech) return;
         stopSpeaking();
         setSubmitError('Playback failed.');
       };
       await el.play();
     } catch (e) {
+      if (speechRef.current !== speech) return;
       stopSpeaking();
       setSubmitError(errMsg(e));
     }
@@ -377,9 +444,20 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
   );
   const imageAssets = (assets ?? []).filter((a) => a.mime.startsWith('image/'));
   const availableModels = (models ?? []).filter((m) => m.available);
+  const selectedImage = imageAssets.find((a) => a.id === visionAsset);
+  const selectedSource = (sources ?? []).find((s) => s.id === sourceId);
 
-  // Avoid duplicating the tracked live job once it is already present in detail.jobs
-  const showLiveCard = Boolean(live && !(detail?.jobs.some((j) => j.id === live.id)));
+  function toggleSessions() {
+    sessionsTouched.current = true;
+    setSessionsOpen((v) => !v);
+  }
+
+  function clearAttachment() {
+    setOp('chat');
+    setVisionAsset('');
+    setSourceId('');
+    setAttachOpen(false);
+  }
 
   return (
     <div className={`wb-studio${sessionsOpen ? '' : ' sessions-collapsed'}`}>
@@ -388,7 +466,7 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
           <div className="wb-sessions-head">
             <div className="wb-sessions-head-top">
               <span className="wb-section-title" style={{ fontSize: 13 }}>
-                Sessions
+                Chats
                 {sessions && <span className="wb-badge wb-tabular">{sessions.length}</span>}
               </span>
               <button
@@ -407,7 +485,7 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
                 style={{ paddingTop: 5, paddingBottom: 5, fontSize: 12.5 }}
                 type="search"
                 aria-label="Filter sessions"
-                placeholder="Filter sessions…"
+                placeholder="Search chats…"
                 value={sessionFilter}
                 onChange={(e) => setSessionFilter(e.target.value)}
               />
@@ -436,14 +514,14 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
               </button>
             )}
             {!sessions ? (
-              <SkeletonList count={4} />
+              <SkeletonList count={3} />
             ) : filteredSessions.length === 0 ? (
               <Empty
                 compact
                 text={
                   sessionFilter
-                    ? 'No sessions match that filter.'
-                    : 'No sessions yet. Your first submitted task starts one.'
+                    ? 'No chats match that search.'
+                    : 'Your conversations will appear here.'
                 }
               />
             ) : (
@@ -466,449 +544,609 @@ export function WorkbenchView({ onJobsChanged, initialBinding, initialVision, se
       )}
 
       <section className="wb-workspace-pane" aria-label="Composer and conversation">
-        <div className="wb-thread-toolbar">
-          <div className="wb-row" style={{ minWidth: 0, flex: 1 }}>
-            <button
-              type="button"
-              className="wb-btn wb-btn-ghost wb-btn-xs"
-              aria-expanded={sessionsOpen}
-              aria-label={sessionsOpen ? 'Hide sessions' : 'Show sessions'}
-              onClick={() => setSessionsOpen((v) => !v)}
-            >
-              <SidebarSimple size={15} />
-              <span>{sessionsOpen ? 'Hide sessions' : 'Sessions'}</span>
-            </button>
-            <span className="wb-thread-title">
-              {detail ? sessionLabel(detail.title) : 'New conversation'}
-            </span>
-          </div>
-          <div className="wb-row">
-            {detail && (
-              <span className="wb-badge wb-tabular">
-                {detail.jobs.length} {detail.jobs.length === 1 ? 'turn' : 'turns'}
-              </span>
-            )}
-            {!sessionsOpen && (
-              <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={newChat}>
-                <Plus size={13} weight="bold" />
-                <span>New chat</span>
+        <div className={isPower ? 'wb-workspace-pane' : 'wb-chat-column'}>
+          <div className={isPower ? 'wb-thread-toolbar' : 'wb-chat-topbar'}>
+            <div className="wb-row" style={{ minWidth: 0, flex: 1 }}>
+              <button
+                type="button"
+                className="wb-btn wb-btn-ghost wb-btn-xs"
+                aria-expanded={sessionsOpen}
+                aria-label={sessionsOpen ? 'Hide chats' : 'Show chats'}
+                onClick={toggleSessions}
+              >
+                <SidebarSimple size={15} />
+                <span>
+                  {sessionsOpen
+                    ? 'Hide'
+                    : `Chats${sessions && sessions.length > 0 ? ` (${sessions.length})` : ''}`}
+                </span>
               </button>
-            )}
+              {detail && <span className="wb-thread-title">{sessionLabel(detail.title)}</span>}
+            </div>
+
+            <div className="wb-row">
+              {detail && !sessionsOpen && (
+                <button
+                  type="button"
+                  className="wb-btn wb-btn-secondary wb-btn-xs"
+                  onClick={newChat}
+                >
+                  <Plus size={13} weight="bold" />
+                  <span>New chat</span>
+                </button>
+              )}
+              {!isPower && onOpenSetup && (
+                <button
+                  type="button"
+                  className="wb-btn wb-btn-ghost wb-btn-xs"
+                  onClick={onOpenSetup}
+                >
+                  Setup
+                </button>
+              )}
+              {!isPower && onOpenHelp && (
+                <button
+                  type="button"
+                  className="wb-btn wb-btn-ghost wb-btn-xs"
+                  onClick={onOpenHelp}
+                  aria-label="Help for this screen"
+                >
+                  <Question size={15} />
+                  <span>Help</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div
-          className="wb-thread-viewport"
-          ref={viewportRef}
-          role="region"
-          aria-label="Conversation"
-          tabIndex={0}
-          onScroll={(event) => {
-            const viewport = event.currentTarget;
-            followLatest.current = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 32;
-          }}
-        >
-          <div className="wb-thread-stage" ref={threadRef}>
-            {setupPanel}
-            {!detail && !showLiveCard ? (
-              <div className="wb-welcome">
-                <div className="wb-welcome-head">
-                  <h2 className="wb-welcome-title">What are we building locally today?</h2>
-                  <p className="wb-welcome-sub">
-                    Run private chat, vision inspection, or isolated Git worktree coding tasks using the models installed on this Mac.
-                  </p>
-                </div>
-                <div className="wb-starter-grid">
-                  {STARTERS.map((s) => (
-                    <button
-                      key={s.op}
-                      type="button"
-                      className="wb-starter-card"
-                      onClick={() => {
-                        setOp(s.op);
-                        setPrompt(s.prompt);
-                        promptRef.current?.focus();
-                      }}
-                    >
-                      <span className="wb-starter-icon" aria-hidden="true">
-                        {s.icon}
-                      </span>
-                      <span className="wb-starter-label">{s.label}</span>
-                      <span className="wb-starter-desc">{s.desc}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <ol className="wb-turns">
-                {(detail?.jobs ?? []).map((j) => {
-                  const asset = assetOf(j);
-                  return (
-                    <li key={j.id} className="wb-turn">
-                      <div className="wb-turn-user">
-                        <div className="wb-turn-user-meta">
-                          <span style={{ textTransform: 'capitalize' }}>{j.operation}</span>
-                          <span>·</span>
-                          <time dateTime={j.created}>{fmtRelative(j.created)}</time>
-                        </div>
-                        <p className="wb-turn-user-text">{j.prompt}</p>
-                      </div>
-
-                      <article className="wb-turn-assistant">
-                        <div className="wb-turn-head">
-                          <div className="wb-turn-model">
-                            <span>{friendlyModelName(j.model)}</span>
-                            <span
-                              className={`wb-badge ${
-                                j.state === 'completed'
-                                  ? 'ok'
-                                  : isActive(j)
-                                    ? 'accent'
-                                    : 'bad'
-                              }`}
-                            >
-                              {j.state}
-                            </span>
-                          </div>
-                          <span className="wb-muted" style={{ fontSize: 11.75 }}>
-                            {j.phase}
+          <div
+            className="wb-thread-viewport"
+            ref={viewportRef}
+            role="region"
+            aria-label="Conversation"
+            tabIndex={0}
+            onScroll={(event) => {
+              const viewport = event.currentTarget;
+              followLatest.current =
+                viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 32;
+            }}
+          >
+            <div className="wb-thread-stage" ref={threadRef}>
+              {setupPanel}
+              {!detail ? (
+                isPower ? (
+                  <div className="wb-welcome">
+                    <div className="wb-welcome-head">
+                      <h2 className="wb-welcome-title">What are we building locally today?</h2>
+                      <p className="wb-welcome-sub">
+                        Run private chat, vision inspection, or isolated Git worktree coding tasks
+                        using the models installed on this Mac.
+                      </p>
+                    </div>
+                    <div className="wb-starter-grid">
+                      {STARTERS.map((s) => (
+                        <button
+                          key={s.op}
+                          type="button"
+                          className="wb-starter-card"
+                          onClick={() => {
+                            setOp(s.op);
+                            setPrompt(s.prompt);
+                            promptRef.current?.focus();
+                          }}
+                        >
+                          <span className="wb-starter-icon" aria-hidden="true">
+                            {s.icon}
                           </span>
+                          <span className="wb-starter-label">{s.label}</span>
+                          <span className="wb-starter-desc">{s.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="wb-chat-welcome">
+                    <div className="wb-chat-welcome-head">
+                      <BrandMark size={40} />
+                      <h1 className="wb-chat-welcome-title">Ready when you are</h1>
+                      <p className="wb-chat-welcome-sub">
+                        Everything stays private on this Mac. Ask a question, attach an image, or
+                        pick a local folder.
+                      </p>
+                    </div>
+                    <div className="wb-prompt-pills">
+                      {STARTERS.map((s) => (
+                        <button
+                          key={s.op}
+                          type="button"
+                          className="wb-prompt-pill"
+                          onClick={() => {
+                            setOp(s.op === 'code' ? 'knowledge' : s.op);
+                            if (s.op !== 'chat') setAttachOpen(true);
+                            setPrompt(s.prompt);
+                            promptRef.current?.focus();
+                          }}
+                        >
+                          {s.icon}
+                          <span>{s.pillLabel}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              ) : (
+                <ol className="wb-turns">
+                  {detail.jobs.map((saved) => {
+                    const j = live?.id === saved.id ? live : saved;
+                    const asset = assetOf(j);
+                    return (
+                      <li key={j.id} className="wb-turn" aria-live={isActive(j) ? 'polite' : undefined}>
+                        <div className="wb-turn-user">
+                          {isPower && (
+                            <div className="wb-turn-user-meta">
+                              <span style={{ textTransform: 'capitalize' }}>{j.operation}</span>
+                              <span>·</span>
+                              <time dateTime={j.created}>{fmtRelative(j.created)}</time>
+                            </div>
+                          )}
+                          <p className="wb-turn-user-text">{j.prompt}</p>
                         </div>
 
-                        {isActive(j) && <RunActivity job={j} />}
-                        {asset && <MediaOutput assetId={asset} />}
-                        {j.output ? (
-                          <div className="wb-output-prose">
-                            <MarkdownContent text={j.output} />
+                        <article className={isPower ? 'wb-turn-assistant' : 'wb-turn-calm'}>
+                          <div className={isPower ? 'wb-turn-head' : 'wb-turn-calm-head'}>
+                            <div className="wb-turn-model">
+                              <span>{friendlyModelName(j.model)}</span>
+                              {(isPower || j.state !== 'completed') && (
+                                <span
+                                  className={`wb-badge ${
+                                    j.state === 'completed'
+                                      ? 'ok'
+                                      : isActive(j)
+                                        ? 'accent'
+                                        : 'bad'
+                                  }`}
+                                >
+                                  {j.state}
+                                </span>
+                              )}
+                            </div>
+                            {isPower && (
+                              <span className="wb-muted" style={{ fontSize: 11.75 }}>
+                                {j.phase}
+                              </span>
+                            )}
                           </div>
-                        ) : !isActive(j) && !j.error ? (
-                          <p className="wb-muted" style={{ margin: 0 }}>
-                            (no text output)
-                          </p>
-                        ) : null}
-                        {j.error && <ErrorNote error={j.error} />}
 
-                        <div className="wb-turn-actions">
-                          {isActive(j) && (
-                            <button
-                              type="button"
-                              className="wb-btn wb-btn-danger wb-btn-xs"
-                              onClick={() => void cancel(j.id)}
-                            >
-                              <Stop size={13} weight="fill" />
-                              <span>Stop</span>
-                            </button>
-                          )}
-                          {j.output && <CopyButton text={j.output} label="Copy" size="xs" />}
-                          <button
-                            type="button"
-                            className="wb-btn wb-btn-ghost wb-btn-xs"
-                            onClick={() => {
-                              setPrompt(j.prompt);
-                              promptRef.current?.focus();
-                            }}
-                          >
-                            <PencilSimple size={13} />
-                            <span>Edit &amp; resend</span>
-                          </button>
-                          {detail && (
-                            <button
-                              type="button"
-                              className="wb-btn wb-btn-ghost wb-btn-xs"
-                              onClick={() => void branchFrom(detail.id, j.id)}
-                            >
-                              <GitBranch size={13} />
-                              <span>Branch</span>
-                            </button>
-                          )}
-                          {(j.operation === 'chat' || j.operation === 'vision') &&
-                            j.output &&
-                            !isActive(j) &&
-                            (speakingId === j.id ? (
+                          {isActive(j) && <RunActivity job={j} />}
+                          {asset && <MediaOutput assetId={asset} />}
+                          {j.output ? (
+                            <div className="wb-output-prose">
+                              <MarkdownContent text={j.output} />
+                            </div>
+                          ) : !isActive(j) && !j.error ? (
+                            <p className="wb-muted" style={{ margin: 0 }}>
+                              (no text output)
+                            </p>
+                          ) : null}
+                          {j.error && <ErrorNote error={j.error} />}
+
+                          <div className={isPower ? 'wb-turn-actions' : 'wb-turn-calm-actions'}>
+                            {isActive(j) && (
                               <button
                                 type="button"
                                 className="wb-btn wb-btn-danger wb-btn-xs"
-                                onClick={stopSpeaking}
+                                onClick={() => void cancel(j.id)}
                               >
                                 <Stop size={13} weight="fill" />
-                                <span>Stop speaking</span>
+                                <span>Stop</span>
                               </button>
-                            ) : (
+                            )}
+                            {j.output && <CopyButton text={j.output} label="Copy" size="xs" />}
+                            <button
+                              type="button"
+                              className="wb-btn wb-btn-ghost wb-btn-xs"
+                              onClick={() => {
+                                setPrompt(j.prompt);
+                                promptRef.current?.focus();
+                              }}
+                            >
+                              <PencilSimple size={13} />
+                              <span>Edit</span>
+                            </button>
+                            {j.state === 'completed' && (
                               <button
                                 type="button"
                                 className="wb-btn wb-btn-ghost wb-btn-xs"
-                                onClick={() => void speak(j.id)}
+                                onClick={() => void branchFrom(detail.id, j.id)}
                               >
-                                <SpeakerHigh size={13} />
-                                <span>Read aloud</span>
+                                <GitBranch size={13} />
+                                <span>Branch</span>
                               </button>
-                            ))}
-                        </div>
+                            )}
+                            {(j.operation === 'chat' || j.operation === 'vision') &&
+                              j.output &&
+                              !isActive(j) &&
+                              (speakingId === j.id ? (
+                                <button
+                                  type="button"
+                                  className="wb-btn wb-btn-danger wb-btn-xs"
+                                  onClick={stopSpeaking}
+                                >
+                                  <Stop size={13} weight="fill" />
+                                  <span>Stop speaking</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="wb-btn wb-btn-ghost wb-btn-xs"
+                                  onClick={() => void speak(j.id)}
+                                >
+                                  <SpeakerHigh size={13} />
+                                  <span>Read aloud</span>
+                                </button>
+                              ))}
+                          </div>
 
-                        <ResultMeta result={j.result} />
-                      </article>
-                    </li>
-                  );
-                })}
+                          {isPower && <ResultMeta result={j.result} />}
+                        </article>
+                      </li>
+                    );
+                  })}
 
-                {showLiveCard && live && (
-                  <li className="wb-turn" aria-live="polite" aria-label="Latest run">
-                    <div className="wb-turn-user">
-                      <div className="wb-turn-user-meta">
-                        <span style={{ textTransform: 'capitalize' }}>{live.operation}</span>
-                        <span>· Latest run</span>
-                      </div>
-                      <p className="wb-turn-user-text">{live.prompt}</p>
-                    </div>
-                    <article className="wb-turn-assistant">
-                      <JobFeedback job={live} markdown />
-                      <div className="wb-turn-actions">
-                        {isActive(live) && (
-                          <button
-                            type="button"
-                            className="wb-btn wb-btn-danger wb-btn-xs"
-                            onClick={() => void cancel(live.id)}
-                          >
-                            <Stop size={13} weight="fill" />
-                            <span>Stop</span>
-                          </button>
-                        )}
-                        {live.output && <CopyButton text={live.output} label="Copy" size="xs" />}
-                      </div>
-                      <ResultMeta result={live.result} />
-                    </article>
-                  </li>
-                )}
-              </ol>
-            )}
-          </div>
-        </div>
-
-        {/* Docked Studio Composer */}
-        <div className="wb-composer">
-          <div className="wb-composer-settings">
-            <div className="wb-composer-top">
-              <div className="wb-segmented" role="group" aria-label="Task operation">
-                {(
-                  [
-                    ['chat', 'Chat', <ChatText size={13} key="c" />],
-                    ['vision', 'Vision', <Eye size={13} key="v" />],
-                    ['code', 'Code', <Code size={13} key="k" />],
-                  ] as const
-                ).map(([value, label, icon]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`wb-seg-btn${op === value ? ' active' : ''}`}
-                    aria-pressed={op === value}
-                    onClick={() => setOp(value)}
-                  >
-                    {icon}
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="wb-row">
-                <label className="wb-row" style={{ gap: 6, fontSize: 12, color: 'var(--ink-2)' }}>
-                  <span>Profile</span>
-                  <select
-                    className="wb-select"
-                    style={{ width: 'auto', padding: '4px 9px', fontSize: 12.25 }}
-                    value={profile}
-                    onChange={(e) => setProfile(e.target.value as Profile)}
-                    aria-label="Routing profile"
-                  >
-                    <option value="auto">Auto</option>
-                    <option value="fast">Fast</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="best">Best local</option>
-                  </select>
-                </label>
-
-                <button
-                  type="button"
-                  className={`wb-btn wb-btn-xs ${routingOpen || model ? 'wb-btn-secondary' : 'wb-btn-ghost'}`}
-                  aria-expanded={routingOpen}
-                  onClick={() => setRoutingOpen((v) => !v)}
-                >
-                  <SlidersHorizontal size={13} />
-                  <span>{model ? friendlyModelName(model) : 'Model & routing'}</span>
-                </button>
-              </div>
+                </ol>
+              )}
             </div>
+          </div>
 
-            {op === 'vision' && (
-              <div className="wb-composer-context">
-                <ImageIcon size={15} style={{ color: 'var(--accent)', flex: 'none' }} />
-                <select
-                  className="wb-select"
-                  style={{ flex: 1, minWidth: 180, padding: '5px 9px', fontSize: 12.5 }}
-                  value={visionAsset}
-                  onChange={(e) => setVisionAsset(e.target.value)}
-                  aria-label="Vision image asset"
-                >
-                  <option value="">Choose an image asset…</option>
-                  {imageAssets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="wb-btn wb-btn-secondary wb-btn-xs"
-                  onClick={() =>
-                    void pickAndUpload('image', setVisionAsset, setSubmitError, () => {
-                      void loadOptions();
-                      toast.push('Image uploaded', 'ok');
-                    })
-                  }
-                >
-                  <UploadSimple size={13} />
-                  <span>Upload image</span>
-                </button>
-              </div>
-            )}
-
-            {op === 'code' && (
-              <div className="wb-composer-context">
-                <Code size={15} style={{ color: 'var(--accent)', flex: 'none' }} />
-                <select
-                  className="wb-select"
-                  style={{ flex: 1, minWidth: 200, padding: '5px 9px', fontSize: 12.5 }}
-                  value={codeSource}
-                  onChange={(e) => setCodeSource(e.target.value)}
-                  aria-label="Code workspace source"
-                >
-                  <option value="">Choose a granted workspace source…</option>
-                  {(sources ?? []).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {basenameOf(s.path)} — {s.path}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {routingOpen && (
-              <div className="wb-composer-context">
-                <label className="wb-row" style={{ flex: 1, minWidth: 200, gap: 8, fontSize: 12.25 }}>
-                  <span style={{ color: 'var(--ink-2)', fontWeight: 550 }}>Pin model</span>
-                  <select
-                    className="wb-select"
-                    style={{ flex: 1, padding: '5px 9px', fontSize: 12.5 }}
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    aria-label="Pin model"
-                  >
-                    <option value="">Auto (let coordinator route)</option>
-                    {availableModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.runtime})
-                      </option>
+          {/* Docked Studio Composer */}
+          <div className="wb-composer">
+            <div className="wb-composer-settings">
+              {isPower && (
+                <div className="wb-composer-top">
+                  <div className="wb-segmented" role="group" aria-label="Task operation">
+                    {(
+                      [
+                        ['chat', 'Chat', <ChatText size={13} key="c" />],
+                        ['vision', 'Vision', <Eye size={13} key="v" />],
+                        ['knowledge', 'Folder', <FolderSimple size={13} key="f" />],
+                        ['code', 'Code', <Code size={13} key="k" />],
+                      ] as const
+                    ).map(([value, label, icon]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={`wb-seg-btn${op === value ? ' active' : ''}`}
+                        aria-pressed={op === value}
+                        onClick={() => setOp(value)}
+                      >
+                        {icon}
+                        <span>{label}</span>
+                      </button>
                     ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="wb-btn wb-btn-secondary wb-btn-xs"
-                  disabled={previewBusy}
-                  onClick={() => void doPreview()}
-                >
-                  <Compass size={13} />
-                  <span>{previewBusy ? 'Checking route…' : 'Preview route'}</span>
-                </button>
-              </div>
-            )}
+                  </div>
 
-            {preview && (
-              <section className="wb-route-card" aria-label="Route explanation" aria-live="polite">
-                <div className="wb-route-title">
-                  <span>
-                    Route:{' '}
-                    {preview.chosen
-                      ? `${preview.chosen.name} (${preview.chosen.runtime})`
-                      : 'No eligible local model'}
-                  </span>
+                  <div className="wb-row">
+                    <label className="wb-row" style={{ gap: 6, fontSize: 12, color: 'var(--ink-2)' }}>
+                      <span>Profile</span>
+                      <select
+                        className="wb-select"
+                        style={{ width: 'auto', padding: '4px 9px', fontSize: 12.25 }}
+                        value={profile}
+                        onChange={(e) => setProfile(e.target.value as Profile)}
+                        aria-label="Routing profile"
+                      >
+                        <option value="auto">Auto</option>
+                        <option value="fast">Fast</option>
+                        <option value="balanced">Balanced</option>
+                        <option value="best">Best local</option>
+                      </select>
+                    </label>
+
+                    <button
+                      type="button"
+                      className={`wb-btn wb-btn-xs ${routingOpen || model ? 'wb-btn-secondary' : 'wb-btn-ghost'}`}
+                      aria-expanded={routingOpen}
+                      onClick={() => setRoutingOpen((v) => !v)}
+                    >
+                      <SlidersHorizontal size={13} />
+                      <span>{model ? friendlyModelName(model) : 'Model & routing'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Standard mode: removable attachment chips when image or folder is active */}
+              {!isPower && op !== 'chat' && (
+                <div className="wb-attach-row">
+                  {op === 'vision' && (
+                    <span className="wb-attach-chip">
+                      <ImageIcon size={13} />
+                      <span>{selectedImage ? selectedImage.name : 'Choose an image below'}</span>
+                      <button
+                        type="button"
+                        aria-label="Remove image attachment"
+                        onClick={clearAttachment}
+                      >
+                        <X size={11} weight="bold" />
+                      </button>
+                    </span>
+                  )}
+                  {(op === 'knowledge' || op === 'code') && (
+                    <span className="wb-attach-chip">
+                      {op === 'code' ? <Code size={13} /> : <FolderSimple size={13} />}
+                      <span>
+                        {op === 'code' ? 'Code task · ' : 'Read only · '}
+                        {selectedSource ? basenameOf(selectedSource.path) : 'Choose a folder below'}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Remove folder attachment"
+                        onClick={clearAttachment}
+                      >
+                        <X size={11} weight="bold" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Standard mode: compact inline attach picker tray */}
+              {!isPower && attachOpen && op === 'chat' && (
+                <div className="wb-composer-context">
+                  <button
+                    type="button"
+                    className="wb-btn wb-btn-secondary wb-btn-xs"
+                    onClick={() => setOp('vision')}
+                  >
+                    <ImageIcon size={13} />
+                    <span>Attach image</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-btn wb-btn-secondary wb-btn-xs"
+                    onClick={() => setOp('knowledge')}
+                  >
+                    <FolderSimple size={13} />
+                    <span>Attach project folder</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-btn wb-btn-secondary wb-btn-xs"
+                    onClick={() => setOp('code')}
+                  >
+                    <Code size={13} />
+                    <span>Start code task</span>
+                  </button>
                   <button
                     type="button"
                     className="wb-btn wb-btn-ghost wb-btn-xs"
-                    aria-label="Dismiss route preview"
-                    onClick={() => setPreview(null)}
+                    style={{ marginLeft: 'auto' }}
+                    aria-label="Close attachment options"
+                    onClick={() => setAttachOpen(false)}
                   >
                     <X size={12} weight="bold" />
                   </button>
                 </div>
-                <p style={{ margin: 0, color: 'var(--ink-2)' }}>{preview.reason}</p>
-                {preview.alternatives.length > 0 && (
-                  <details className="wb-meta">
-                    <summary>Alternatives ({preview.alternatives.length})</summary>
-                    <ul style={{ margin: 0, padding: '8px 14px 10px 26px', fontSize: 12 }}>
-                      {preview.alternatives.map((a) => (
-                        <li key={a.name}>
-                          <strong>{a.name}</strong> — {a.reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </section>
-            )}
-          </div>
-          <textarea
-            ref={promptRef}
-            id="wb-prompt"
-            className="wb-composer-textarea"
-            rows={3}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder={
-              op === 'vision'
-                ? 'Ask a question about the selected image…'
-                : op === 'code'
-                  ? 'Describe the code change or inspection task…'
-                  : 'Ask, summarize, or instruct…'
-            }
-            aria-label="Task"
-            aria-describedby="wb-composer-help"
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-              e.preventDefault();
-              if (!e.repeat) void submit();
-            }}
-          />
+              )}
 
-          <div className="wb-composer-bar">
-            <span id="wb-composer-help" className="wb-hint">
-              <kbd className="wb-kbd">Enter</kbd> to send · <kbd className="wb-kbd">Shift+Enter</kbd> for a new line
-            </span>
-            <div className="wb-row">
-              {retryable && (
+              {op === 'vision' && (
+                <div className="wb-composer-context">
+                  <ImageIcon size={15} style={{ color: 'var(--accent)', flex: 'none' }} />
+                  <select
+                    className="wb-select"
+                    style={{ flex: 1, minWidth: 180, padding: '5px 9px', fontSize: 12.5 }}
+                    value={visionAsset}
+                    onChange={(e) => setVisionAsset(e.target.value)}
+                    aria-label="Vision image asset"
+                  >
+                    <option value="">Choose an image…</option>
+                    {imageAssets.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="wb-btn wb-btn-secondary wb-btn-xs"
+                    onClick={() =>
+                      void pickAndUpload('image', setVisionAsset, setSubmitError, () => {
+                        void loadOptions();
+                        toast.push('Image uploaded', 'ok');
+                      })
+                    }
+                  >
+                    <UploadSimple size={13} />
+                    <span>Upload image</span>
+                  </button>
+                </div>
+              )}
+
+              {(op === 'knowledge' || op === 'code') && (
+                <div className="wb-composer-context">
+                  {op === 'code' ? <Code size={15} /> : <FolderSimple size={15} />}
+                  <select
+                    className="wb-select"
+                    style={{ flex: 1, minWidth: 200, padding: '5px 9px', fontSize: 12.5 }}
+                    value={sourceId}
+                    onChange={(e) => setSourceId(e.target.value)}
+                    aria-label={op === 'code' ? 'Code workspace source' : 'Folder to search'}
+                  >
+                    <option value="">{op === 'code' ? 'Choose a Git repository root…' : 'Choose an indexed folder…'}</option>
+                    {(sources ?? []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {basenameOf(s.path)} — {s.path}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="wb-hint">
+                    {op === 'code' ? 'Edits a separate Git worktree and runs approved checks.' : 'Searches indexed files and cites matching passages.'}
+                  </span>
+                </div>
+              )}
+
+              {routingOpen && (
+                <div className="wb-composer-context">
+                  <label
+                    className="wb-row"
+                    style={{ flex: 1, minWidth: 200, gap: 8, fontSize: 12.25 }}
+                  >
+                    <span style={{ color: 'var(--ink-2)', fontWeight: 550 }}>Model</span>
+                    <select
+                      className="wb-select"
+                      style={{ flex: 1, padding: '5px 9px', fontSize: 12.5 }}
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      aria-label="Pin model"
+                    >
+                      <option value="">Auto (best local match)</option>
+                      {availableModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.runtime})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {isPower && (
+                    <button
+                      type="button"
+                      className="wb-btn wb-btn-secondary wb-btn-xs"
+                      disabled={previewBusy}
+                      onClick={() => void doPreview()}
+                    >
+                      <Compass size={13} />
+                      <span>{previewBusy ? 'Checking…' : 'Preview route'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {preview && (
+                <section className="wb-route-card" aria-label="Route explanation" aria-live="polite">
+                  <div className="wb-route-title">
+                    <span>
+                      Route:{' '}
+                      {preview.chosen
+                        ? `${preview.chosen.name} (${preview.chosen.runtime})`
+                        : 'No eligible local model'}
+                    </span>
+                    <button
+                      type="button"
+                      className="wb-btn wb-btn-ghost wb-btn-xs"
+                      aria-label="Dismiss route preview"
+                      onClick={() => setPreview(null)}
+                    >
+                      <X size={12} weight="bold" />
+                    </button>
+                  </div>
+                  <p style={{ margin: 0, color: 'var(--ink-2)' }}>{preview.reason}</p>
+                  {preview.alternatives.length > 0 && (
+                    <details className="wb-meta">
+                      <summary>Alternatives ({preview.alternatives.length})</summary>
+                      <ul style={{ margin: 0, padding: '8px 14px 10px 26px', fontSize: 12 }}>
+                        {preview.alternatives.map((a) => (
+                          <li key={a.name}>
+                            <strong>{a.name}</strong> — {a.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </section>
+              )}
+            </div>
+
+            <textarea
+              ref={promptRef}
+              id="wb-prompt"
+              className="wb-composer-textarea"
+              rows={isPower ? 3 : 2}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder={
+                op === 'vision'
+                  ? 'Ask a question about this image…'
+                  : op === 'code'
+                    ? 'Describe the code change…'
+                    : op === 'knowledge'
+                      ? 'Ask about files in this folder…'
+                      : 'Message Local AI Workbench…'
+              }
+              aria-label="Task"
+              aria-describedby="wb-composer-help"
+              onKeyDown={(e) => {
+                if (
+                  e.key !== 'Enter' ||
+                  e.shiftKey ||
+                  e.altKey ||
+                  e.nativeEvent.isComposing ||
+                  e.nativeEvent.keyCode === 229
+                )
+                  return;
+                e.preventDefault();
+                if (!e.repeat) void submit();
+              }}
+            />
+
+            <div className="wb-composer-bar">
+              {!isPower ? (
+                <div className="wb-row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className={`wb-btn wb-btn-xs ${attachOpen || op !== 'chat' ? 'wb-btn-secondary' : 'wb-btn-ghost'}`}
+                    onClick={() => setAttachOpen((v) => !v)}
+                    aria-expanded={attachOpen}
+                    title="Attach an image or project folder"
+                  >
+                    <Paperclip size={14} />
+                    <span>Attach</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-btn wb-btn-xs ${routingOpen || model ? 'wb-btn-secondary' : 'wb-btn-ghost'}`}
+                    onClick={() => setRoutingOpen((v) => !v)}
+                    aria-expanded={routingOpen}
+                  >
+                    <span>{model ? friendlyModelName(model) : 'Auto model'}</span>
+                    <CaretDown size={11} />
+                  </button>
+                  <span id="wb-composer-help" className="wb-hint" style={{ marginLeft: 4 }}>
+                    <kbd className="wb-kbd">Enter</kbd> to send
+                  </span>
+                </div>
+              ) : (
+                <span id="wb-composer-help" className="wb-hint">
+                  <kbd className="wb-kbd">Enter</kbd> to send · <kbd className="wb-kbd">Shift+Enter</kbd>{' '}
+                  for a new line
+                </span>
+              )}
+
+              <div className="wb-row">
+                {retryable && (
+                  <button
+                    type="button"
+                    className="wb-btn wb-btn-secondary wb-btn-sm"
+                    disabled={submitBusy}
+                    onClick={() => void submit()}
+                    title="Resends the unchanged payload with its original idempotency key"
+                  >
+                    <ArrowCounterClockwise size={14} />
+                    <span>Retry</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="wb-btn wb-btn-secondary wb-btn-sm"
-                  disabled={submitBusy}
+                  className="wb-btn wb-btn-primary wb-btn-sm"
+                  disabled={submitBusy || !prompt.trim()}
                   onClick={() => void submit()}
-                  title="Resends the unchanged payload with its original idempotency key"
                 >
-                  <ArrowCounterClockwise size={14} />
-                  <span>Retry with same key</span>
+                  <PaperPlaneTilt size={14} weight="fill" />
+                  <span>{submitBusy ? 'Sending…' : 'Send'}</span>
                 </button>
-              )}
-              <button
-                type="button"
-                className="wb-btn wb-btn-primary wb-btn-sm"
-                disabled={submitBusy || !prompt.trim()}
-                onClick={() => void submit()}
-              >
-                <PaperPlaneTilt size={14} weight="fill" />
-                <span>{submitBusy ? 'Sending…' : 'Send'}</span>
-              </button>
+              </div>
             </div>
-          </div>
 
-          <ErrorNote error={submitError} />
+            <ErrorNote error={submitError} />
+          </div>
         </div>
       </section>
     </div>

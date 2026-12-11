@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  CaretDown,
   DiceFive,
   Ear,
   Image as ImageIcon,
@@ -7,6 +8,7 @@ import {
   MagicWand,
   Microphone,
   MusicNotes,
+  SlidersHorizontal,
   Sparkle,
   SpeakerHigh,
   Trash,
@@ -15,6 +17,7 @@ import {
 } from '@phosphor-icons/react';
 import { imageSize } from '../../../../packages/contracts/image-size';
 import { api, hasNativeRecorder, request } from '../api';
+import { useWorkspaceMode } from '../theme';
 import { NativeVoice } from '../NativeVoice';
 import { MediaOutput } from '../MediaOutput';
 import { StudioTools } from '../StudioRun';
@@ -51,13 +54,12 @@ type MediaTab =
   | 'audio-gen'
   | 'studio';
 
-const SIZE_PRESETS: { label: string; w: string; h: string }[] = [
-  { label: '512 × 512', w: '512', h: '512' },
-  { label: '768 × 768', w: '768', h: '768' },
-  { label: '1024 × 1024', w: '1024', h: '1024' },
-  { label: '1024 × 768', w: '1024', h: '768' },
-  { label: '768 × 1024', w: '768', h: '1024' },
-  { label: '1280 × 720', w: '1280', h: '720' },
+const ASPECT_PRESETS: { name: string; dim: string; w: string; h: string }[] = [
+  { name: 'Square', dim: '1:1 · 1024', w: '1024', h: '1024' },
+  { name: 'Landscape', dim: '4:3 · 1024', w: '1024', h: '768' },
+  { name: 'Portrait', dim: '3:4 · 1024', w: '768', h: '1024' },
+  { name: 'Widescreen', dim: '16:9 · HD', w: '1280', h: '720' },
+  { name: 'Quick draft', dim: '1:1 · 512', w: '512', h: '512' },
 ];
 
 export function MediaView({ initialTool,initialBinding }: { initialTool?: string; initialBinding?:string }): React.JSX.Element {
@@ -109,107 +111,109 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
   ];
 
   return (
-    <div className="wb-split">
-      <section className="wb-stack" aria-label="Media tasks">
-        <div
-          className="wb-segmented"
-          role="tablist"
-          aria-label="Media tasks"
-          style={{ flexWrap: 'nowrap', overflowX: 'auto', maxWidth: '100%' }}
-        >
-          {tabs.map(([id, label, icon]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              className={`wb-seg-btn${tab === id ? ' active' : ''}`}
-              style={{ padding: '5px 9px', fontSize: 12.25 }}
-              onClick={() => setTab(id)}
-            >
-              {icon}
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
+    <div className="wb-stack">
+      <div
+        className="wb-segmented"
+        role="tablist"
+        aria-label="Media tasks"
+        style={{ alignSelf: 'flex-start', maxWidth: '100%' }}
+      >
+        {tabs.map(([id, label, icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`wb-seg-btn${tab === id ? ' active' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            {icon}
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
 
-        <div className="wb-surface">
-          {tab === 'image-gen' && <ImageGen initialBinding={binding} onDone={load} recipes={recipes} />}
-          {tab === 'image-edit' && (
-            <ImageEdit onDone={load} recipes={recipes} assets={assets} onUploaded={load} />
-          )}
-          {tab === 'transcribe' && <Transcribe initialBinding={binding} onDone={load} assets={assets} onUploaded={load} />}
-          {tab === 'speak' && <Speak initialBinding={binding} onDone={load} />}
-          {tab === 'audio-understand' && (
-            <AudioUnderstand initialBinding={binding} onDone={load} assets={assets} onUploaded={load} />
-          )}
-          {tab === 'audio-gen' && <AudioGen initialBinding={binding} onDone={load} recipes={recipes} />}
-          {tab === 'studio' && (
-            <StudioTools key={finishAsset?.asset} onDone={load} assets={assets} onUploaded={load}
-              initialTool={finishAsset?.tool ?? initialTool} initialAsset={finishAsset?.asset} />
-          )}
-          <ErrorNote error={error} />
-        </div>
-      </section>
+      <div className="wb-split">
+        <section className="wb-stack" aria-label="Media tasks">
+          <div className="wb-surface">
+            {tab === 'image-gen' && <ImageGen initialBinding={binding} onDone={load} recipes={recipes} />}
+            {tab === 'image-edit' && (
+              <ImageEdit onDone={load} recipes={recipes} assets={assets} onUploaded={load} />
+            )}
+            {tab === 'transcribe' && <Transcribe initialBinding={binding} onDone={load} assets={assets} onUploaded={load} />}
+            {tab === 'speak' && <Speak initialBinding={binding} onDone={load} />}
+            {tab === 'audio-understand' && (
+              <AudioUnderstand initialBinding={binding} onDone={load} assets={assets} onUploaded={load} />
+            )}
+            {tab === 'audio-gen' && <AudioGen initialBinding={binding} onDone={load} recipes={recipes} />}
+            {tab === 'studio' && (
+              <StudioTools key={finishAsset?.asset} onDone={load} assets={assets} onUploaded={load}
+                initialTool={finishAsset?.tool ?? initialTool} initialAsset={finishAsset?.asset} />
+            )}
+            <ErrorNote error={error} />
+          </div>
+        </section>
 
-      <aside className="wb-media-gallery" aria-label="Generation history">
-        <div className="wb-media-gallery-head">
-          <div className="wb-row-between">
-            <h2 className="wb-section-title" style={{ fontSize: 13.5 }}>
-              <Images size={15} />
-              <span>History</span>
-            </h2>
-            {assets && <span className="wb-badge wb-tabular">{filteredAssets.length} items</span>}
-          </div>
-          <div className="wb-segmented" style={{ width: '100%' }}>
-            {(
-              [
-                ['all', 'All'],
-                ['image', 'Images'],
-                ['audio', 'Audio'],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                className={`wb-seg-btn${historyFilter === k ? ' active' : ''}`}
-                style={{ flex: 1, justifyContent: 'center' }}
-                onClick={() => setHistoryFilter(k)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="wb-media-gallery-body">
-          {!assets ? (
-            <SkeletonList count={3} />
-          ) : filteredAssets.length === 0 ? (
-            <Empty
-              compact
-              icon={<ImageIcon size={18} />}
-              text={
-                assets.length === 0
-                  ? 'Generated images, edits, speech, and uploaded assets appear here.'
-                  : 'No assets match this filter.'
-              }
-            />
-          ) : (
-            <ul className="wb-list">
-              {filteredAssets.map((a) => (
-                <li key={a.id}>
-                  <MediaThumb asset={a} onFinish={tool => { setFinishAsset({ tool, asset: a.id }); setTab('studio'); }} />
-                </li>
+        <aside className="wb-media-gallery" aria-label="Generation history">
+          <div className="wb-media-gallery-head">
+            <div className="wb-row-between">
+              <h2 className="wb-section-title" style={{ fontSize: 13.5 }}>
+                <Images size={15} />
+                <span>History</span>
+              </h2>
+              {assets && <span className="wb-badge wb-tabular">{filteredAssets.length} items</span>}
+            </div>
+            <div className="wb-segmented" style={{ width: '100%' }}>
+              {(
+                [
+                  ['all', 'All'],
+                  ['image', 'Images'],
+                  ['audio', 'Audio'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`wb-seg-btn${historyFilter === k ? ' active' : ''}`}
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  onClick={() => setHistoryFilter(k)}
+                >
+                  {label}
+                </button>
               ))}
-            </ul>
-          )}
-        </div>
-      </aside>
+            </div>
+          </div>
+          <div className="wb-media-gallery-body">
+            {!assets ? (
+              <SkeletonList count={3} />
+            ) : filteredAssets.length === 0 ? (
+              <Empty
+                compact
+                icon={<ImageIcon size={18} />}
+                text={
+                  assets.length === 0
+                    ? 'Generated images, edits, speech, and uploaded assets appear here.'
+                    : 'No assets match this filter.'
+                }
+              />
+            ) : (
+              <ul className="wb-list">
+                {filteredAssets.map((a) => (
+                  <li key={a.id}>
+                    <MediaThumb asset={a} onFinish={tool => { setFinishAsset({ tool, asset: a.id }); setTab('studio'); }} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }
 
 function MediaThumb({ asset, onFinish }: { asset: AssetRec; onFinish: (tool: string) => void }): React.JSX.Element {
+  const { isPower } = useWorkspaceMode();
   return (
     <div className="wb-card wb-stack-sm" style={{ padding: 11 }}>
       <div className="wb-row-between" style={{ gap: 6 }}>
@@ -235,7 +239,7 @@ function MediaThumb({ asset, onFinish }: { asset: AssetRec; onFinish: (tool: str
       {asset.mime.startsWith('audio/') && (
         <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onFinish('studio:denoise')}>Clean up speech</button>
       )}
-      <ResultMeta result={asset.manifest} />
+      {isPower && <ResultMeta result={asset.manifest} />}
     </div>
   );
 }
@@ -274,6 +278,7 @@ function ImageGen({
   onDone: () => void;
   recipes: Recipe[] | null;
 }): React.JSX.Element {
+  const { isPower } = useWorkspaceMode();
   const [prompt, setPrompt] = useState('');
   const [recipe, setRecipe] = useState(initialBinding??'');
   const [seed, setSeed] = useState('');
@@ -374,104 +379,22 @@ function ImageGen({
       </div>
 
       <div className="wb-field">
-        <span className="wb-label">Resolution presets</span>
-        <div className="wb-preset-row">
-          {SIZE_PRESETS.map((p) => (
+        <span className="wb-label">Shape &amp; size</span>
+        <div className="wb-aspect-grid">
+          {ASPECT_PRESETS.map((p) => (
             <button
-              key={p.label}
+              key={p.name}
               type="button"
-              className={`wb-chip${width === p.w && height === p.h ? ' active' : ''}`}
+              className={`wb-aspect-btn${width === p.w && height === p.h ? ' active' : ''}`}
               onClick={() => {
                 setWidth(p.w);
                 setHeight(p.h);
               }}
             >
-              {p.label}
+              <span>{p.name}</span>
+              <span className="wb-aspect-dim">{p.dim}</span>
             </button>
           ))}
-        </div>
-      </div>
-
-      <div className="wb-grid-2">
-        <div className="wb-field">
-          <label className="wb-label" htmlFor="wb-img-recipe">Recipe</label>
-          <select
-            id="wb-img-recipe"
-            className="wb-select"
-            value={recipe}
-            onChange={(e) => setRecipe(e.target.value)}
-            aria-label="Image recipe"
-          >
-            <option value="">Auto (best installed binding)</option>
-            {(recipes ?? [])
-              .filter(
-                (r) =>
-                  r.operation === 'image.generate' &&
-                  ['ready', 'verified', 'registered'].includes(r.status),
-              )
-              .map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-          </select>
-        </div>
-
-        <div className="wb-field">
-          <label className="wb-label" htmlFor="wb-img-seed">Seed</label>
-          <div className="wb-row" style={{ flexWrap: 'nowrap' }}>
-            <input
-              id="wb-img-seed"
-              className="wb-input wb-mono wb-tabular"
-              value={seed}
-              onChange={(e) => setSeed(e.target.value)}
-              inputMode="numeric"
-              placeholder="Random"
-            />
-            <button
-              type="button"
-              className="wb-btn wb-btn-secondary wb-btn-icon"
-              title="Generate random seed"
-              aria-label="Roll random seed"
-              onClick={() => setSeed(String(Math.floor(Math.random() * 2147483647)))}
-            >
-              <DiceFive size={16} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="wb-grid-3">
-        <div className="wb-field">
-          <label className="wb-label" htmlFor="wb-img-w">Width</label>
-          <input
-            id="wb-img-w"
-            className="wb-input wb-mono wb-tabular"
-            value={width}
-            onChange={(e) => setWidth(e.target.value)}
-            inputMode="numeric"
-          />
-        </div>
-        <div className="wb-field">
-          <label className="wb-label" htmlFor="wb-img-h">Height</label>
-          <input
-            id="wb-img-h"
-            className="wb-input wb-mono wb-tabular"
-            value={height}
-            onChange={(e) => setHeight(e.target.value)}
-            inputMode="numeric"
-          />
-        </div>
-        <div className="wb-field">
-          <label className="wb-label" htmlFor="wb-img-steps">Steps</label>
-          <input
-            id="wb-img-steps"
-            className="wb-input wb-mono wb-tabular"
-            placeholder="Recipe default"
-            value={steps}
-            onChange={(e) => setSteps(e.target.value)}
-            inputMode="numeric"
-          />
         </div>
       </div>
 
@@ -482,17 +405,115 @@ function ImageGen({
         />
       )}
 
-      <label className="wb-check-card">
-        <input type="checkbox" checked={expand} onChange={(e) => setExpand(e.target.checked)} />
-        <span>
-          <span className="wb-check-card-title">
-            Use a local language model to rewrite the prompt before FLUX renders
+      <details className="wb-disclosure" open={isPower || Boolean(initialBinding)}>
+        <summary>
+          <span className="wb-row" style={{ gap: 7 }}>
+            <SlidersHorizontal size={14} />
+            <span>Advanced image settings</span>
           </span>
-          <span className="wb-check-card-sub">
-            Leave off to send your exact caption verbatim.
+          <span className="wb-row wb-muted wb-mono" style={{ fontSize: 11.5, gap: 6 }}>
+            <span>{width}×{height}</span>
+            {seed && <span>· seed {seed}</span>}
+            <CaretDown size={12} />
           </span>
-        </span>
-      </label>
+        </summary>
+        <div className="wb-disclosure-body">
+          <div className="wb-grid-2">
+            <div className="wb-field">
+              <label className="wb-label" htmlFor="wb-img-recipe">Recipe</label>
+              <select
+                id="wb-img-recipe"
+                className="wb-select"
+                value={recipe}
+                onChange={(e) => setRecipe(e.target.value)}
+                aria-label="Image recipe"
+              >
+                <option value="">Auto (best installed binding)</option>
+                {(recipes ?? [])
+                  .filter(
+                    (r) =>
+                      r.operation === 'image.generate' &&
+                      ['ready', 'verified', 'registered'].includes(r.status),
+                  )
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div className="wb-field">
+              <label className="wb-label" htmlFor="wb-img-seed">Seed</label>
+              <div className="wb-row" style={{ flexWrap: 'nowrap' }}>
+                <input
+                  id="wb-img-seed"
+                  className="wb-input wb-mono wb-tabular"
+                  value={seed}
+                  onChange={(e) => setSeed(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="Random"
+                />
+                <button
+                  type="button"
+                  className="wb-btn wb-btn-secondary wb-btn-icon"
+                  title="Generate random seed"
+                  aria-label="Roll random seed"
+                  onClick={() => setSeed(String(Math.floor(Math.random() * 2147483647)))}
+                >
+                  <DiceFive size={16} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="wb-grid-3">
+            <div className="wb-field">
+              <label className="wb-label" htmlFor="wb-img-w">Width</label>
+              <input
+                id="wb-img-w"
+                className="wb-input wb-mono wb-tabular"
+                value={width}
+                onChange={(e) => setWidth(e.target.value)}
+                inputMode="numeric"
+              />
+            </div>
+            <div className="wb-field">
+              <label className="wb-label" htmlFor="wb-img-h">Height</label>
+              <input
+                id="wb-img-h"
+                className="wb-input wb-mono wb-tabular"
+                value={height}
+                onChange={(e) => setHeight(e.target.value)}
+                inputMode="numeric"
+              />
+            </div>
+            <div className="wb-field">
+              <label className="wb-label" htmlFor="wb-img-steps">Steps</label>
+              <input
+                id="wb-img-steps"
+                className="wb-input wb-mono wb-tabular"
+                placeholder="Recipe default"
+                value={steps}
+                onChange={(e) => setSteps(e.target.value)}
+                inputMode="numeric"
+              />
+            </div>
+          </div>
+
+          <label className="wb-check-card">
+            <input type="checkbox" checked={expand} onChange={(e) => setExpand(e.target.checked)} />
+            <span>
+              <span className="wb-check-card-title">
+                Use a local language model to rewrite the prompt before FLUX renders
+              </span>
+              <span className="wb-check-card-sub">
+                Leave off to send your exact caption verbatim.
+              </span>
+            </span>
+          </label>
+        </div>
+      </details>
 
       <div className="wb-row">
         <button type="submit" className="wb-btn wb-btn-primary" disabled={busy}>
@@ -565,6 +586,7 @@ function ImageEdit({
   assets: AssetRec[] | null;
   onUploaded: () => void;
 }): React.JSX.Element {
+  const { isPower } = useWorkspaceMode();
   const [prompt, setPrompt] = useState('');
   const [recipe, setRecipe] = useState('');
   const [refs, setRefs] = useState<string[]>([]);
@@ -675,41 +697,52 @@ function ImageEdit({
         />
       </div>
 
-      <div className="wb-field" style={{ maxWidth: 360 }}>
-        <label className="wb-label" htmlFor="wb-edit-recipe">Recipe</label>
-        <select
-          id="wb-edit-recipe"
-          className="wb-select"
-          value={recipe}
-          onChange={(e) => setRecipe(e.target.value)}
-          aria-label="Edit recipe"
-        >
-          <option value="">Auto</option>
-          {(recipes ?? [])
-            .filter(
-              (r) =>
-                r.operation === 'image.edit' &&
-                ['ready', 'verified', 'registered'].includes(r.status),
-            )
-            .map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-        </select>
-      </div>
+      <details className="wb-disclosure" open={isPower}>
+        <summary>
+          <span className="wb-row" style={{ gap: 7 }}>
+            <SlidersHorizontal size={14} />
+            <span>Advanced edit settings</span>
+          </span>
+          <CaretDown size={12} />
+        </summary>
+        <div className="wb-disclosure-body">
+          <div className="wb-field" style={{ maxWidth: 360 }}>
+            <label className="wb-label" htmlFor="wb-edit-recipe">Recipe</label>
+            <select
+              id="wb-edit-recipe"
+              className="wb-select"
+              value={recipe}
+              onChange={(e) => setRecipe(e.target.value)}
+              aria-label="Edit recipe"
+            >
+              <option value="">Auto</option>
+              {(recipes ?? [])
+                .filter(
+                  (r) =>
+                    r.operation === 'image.edit' &&
+                    ['ready', 'verified', 'registered'].includes(r.status),
+                )
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+            </select>
+          </div>
 
-      <label className="wb-check-card">
-        <input type="checkbox" checked={expand} onChange={(e) => setExpand(e.target.checked)} />
-        <span>
-          <span className="wb-check-card-title">
-            Use a local language model to rewrite the edit instruction before FLUX renders
-          </span>
-          <span className="wb-check-card-sub">
-            Turn off to keep your exact wording unchanged.
-          </span>
-        </span>
-      </label>
+          <label className="wb-check-card">
+            <input type="checkbox" checked={expand} onChange={(e) => setExpand(e.target.checked)} />
+            <span>
+              <span className="wb-check-card-title">
+                Use a local language model to rewrite the edit instruction before FLUX renders
+              </span>
+              <span className="wb-check-card-sub">
+                Turn off to keep your exact wording unchanged.
+              </span>
+            </span>
+          </label>
+        </div>
+      </details>
 
       <div className="wb-row">
         <button

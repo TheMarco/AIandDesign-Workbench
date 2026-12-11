@@ -41,12 +41,12 @@ export function routes(app:FastifyInstance,store:Store){
    store.set('config',cfg);await inv.refreshAfterChange();return cfg});
  app.post(base+'/scheduler/pause',r=>{scheduler.setPaused(z.object({paused:z.boolean()}).strict().parse(r.body).paused);return {paused:scheduler.paused}});
  app.post(base+'/scheduler/stop',()=>{scheduler.setPaused(true);for(const j of store.jobs())if(['running','preparing','queued'].includes(j.state))jobs.cancel(j.id);return {paused:true}});
- app.post(base+'/route/preview',async r=>{await refresh;const t=validate(r.body);if(t.operation==='decision'&&t.options.method==='rules')return {chosen:null,reason:'Exact substring rule runs locally without a model.',alternatives:[]};return inv.route(t)});
+ app.post(base+'/route/preview',async r=>{await refresh;return jobs.preview(validate(r.body))});
  app.get(base+'/jobs',r=>{const {before}=z.object({before:z.string().uuid().optional()}).parse(r.query);return before?store.olderJobs(before):store.jobs()});app.post(base+'/jobs',r=>jobs.submit(r.body));
  app.post(base+'/models/probe',r=>{const {model,idempotencyKey}=z.object({model:z.string(),idempotencyKey:z.string().min(1)}).strict().parse(r.body);return jobs.submit({idempotencyKey,operation:'evaluation',prompt:'Return only the word READY.',options:{models:[model],expected:'READY'}})});
  app.post(base+'/jobs/:id/clone',r=>{
-  const original=store.originalRequest(param(r));
-  return jobs.submit({...original,idempotencyKey:crypto.randomUUID(),sessionId:undefined});
+  const {sessionId:_,...original}=store.originalRequest(param(r));
+  return jobs.submit({...original,idempotencyKey:crypto.randomUUID()});
  });
  app.get(base+'/jobs/:id',r=>store.get(param(r)));app.post(base+'/jobs/:id/cancel',r=>jobs.cancel(param(r)));
  app.get(base+'/jobs/:id/timeline',r=>{store.get(param(r));return store.events(param(r),Number((r.query as any).after)||0)});

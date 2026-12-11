@@ -277,9 +277,9 @@ Play each result in Media and export the WAV if you want to compare the clips ou
 
 **For advice on a snippet**, paste it into **Workbench → Chat** and ask for a review. Include the language, expected behavior and smallest input that demonstrates the issue. The answer is text you can discuss and branch.
 
-**For a question about an existing project**, add its folder in **Knowledge**. Search by a function name, error string or configuration key. **Ask with this source** writes an answer grounded in matching indexed passages. Open the cited file and line to check it. Folder search works locally even with the model server stopped.
+**For a question about an existing project**, add its folder in **Folders** (**Knowledge** in Power mode). In **Chat**, choose **Attach → Attach project folder** and select the folder. In Power mode, choose **Workbench → Folder**. This reads indexed passages and cites the matching files. You can also use **Ask with this source** on the folder card. Search by a function name, error string or configuration key, then open the cited file and line to check the answer. Folder search works locally even with the model server stopped.
 
-**For an actual change across files**, use **Workbench → Code** with a Git repository selected. The agent can list, search, read and write files in a separate checkout and run the checks you approved. The returned worktree and check results are where you verify what happened. Start with [Implement a feature across files](#implement-a-feature-across-files).
+**For a change across files**, choose **Chat → Attach → Start code task** or **Workbench → Code** in Power mode. Add and select the Git repository root. A subfolder alone only grants access for folder questions. The agent can list, search, read and write files in a separate checkout and run the checks you approved. Removing the folder revokes its check approvals, even if you add the same folder again. Start with [Implement a feature across files](#implement-a-feature-across-files).
 
 **For a local assistant that calls tools**, use **Connections → Local Codex client**. It runs the Codex CLI in a temporary, read-only workspace. The gateway can delegate specific new Workbench jobs. The client profile disables multi-agent spawning. Use the Code operation when the task needs a project patch.
 

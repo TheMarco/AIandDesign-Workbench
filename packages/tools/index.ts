@@ -522,10 +522,15 @@ export function createScope(rootPath: string): Scope {
       throw new ToolError('BAD_REF', 'an explicit base commit/branch is required');
     }
     const { abs: repoAbs } = ensureWorkdir(root, repoRel);
+    let top: string;
     try {
-      runGit(['rev-parse', '--show-toplevel'], repoAbs);
+      top = realpathSync(runGit(['rev-parse', '--show-toplevel'], repoAbs).replace(/\n$/, ''));
     } catch {
-      throw new ToolError('NOT_A_REPO', `not inside a git repository: ${repoRel}`);
+      throw new ToolError('NOT_A_REPO', 'Select a Git repository root for a code task. Use a folder question for other directories.');
+    }
+    // Git discovers ancestor repositories even when only a subfolder was granted.
+    if (top !== repoAbs) {
+      throw new ToolError('NOT_REPO_ROOT', 'Code tasks require the repository root. Add and select it explicitly, or ask a question about this folder.');
     }
     let resolvedBase: string;
     try {

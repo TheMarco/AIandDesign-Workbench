@@ -1,4 +1,6 @@
 import { TaskSetup } from '../TaskSetup';
+import { ConnectionsView } from './ConnectionsView';
+import { useWorkspaceMode } from '../theme';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowsClockwise,
@@ -106,15 +108,18 @@ function FitBadge({ entry }: { entry: CatalogEntry }): React.JSX.Element {
 
 function CatalogCard({
   onTask,
+  purpose,
   entry,
   starting,
   onStart,
 }: {
   onTask:(id:string)=>void;
+  purpose?: string;
   entry: CatalogEntry;
   starting: boolean;
   onStart: (entry: CatalogEntry, directory: string | null) => Promise<void>;
 }): React.JSX.Element {
+  const { isPower } = useWorkspaceMode();
   const [evidenceError,setEvidenceError]=useState<string|null>(null);
   const [confirming, setConfirming] = useState(false);
   const [customDir, setCustomDir] = useState<string | null>(null);
@@ -142,33 +147,69 @@ function CatalogCard({
 
   return (
     <div className="wb-card wb-stack-sm">
+      {purpose && (
+        <span className="wb-muted" style={{ fontSize: 11.75, fontWeight: 540 }}>
+          {purpose}
+        </span>
+      )}
       <div className="wb-row-between" style={{ alignItems: 'flex-start' }}>
-        <strong style={{ fontSize: 13 }}>{entry.name || entry.repo}</strong>
+        <strong style={{ fontSize: 13.75, lineHeight: 1.3 }}>{entry.name || entry.repo}</strong>
         {entry.gated && (
           <span className="wb-badge warn">
             <LockSimple size={11} /> Gated
           </span>
         )}
       </div>
-      <div className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-word' }}>
-        {entry.repo}
-      </div>
       <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 12 }}>
-        <span className="wb-badge" title="Download size on disk">Download {fmtBytes(entry.bytes)}</span>
-        <span className="wb-badge" title="Estimated working memory when loaded">
-          Est. RAM {fit && fit.estimatedBytes != null ? fmtBytes(fit.estimatedBytes) : 'unknown'}
-        </span>
-        <span className="wb-badge" title="Mac budget for model working memory">
-          budget {fit ? fmtBytes(fit.budgetBytes) : '—'}
-        </span>
+        <span className="wb-badge" title="Download size on disk">{fmtBytes(entry.bytes)}</span>
         <FitBadge entry={entry} />
+        {isPower && (
+          <span className="wb-badge" title="Estimated working memory when loaded">
+            Est. RAM {fit && fit.estimatedBytes != null ? fmtBytes(fit.estimatedBytes) : 'unknown'}
+          </span>
+        )}
       </div>
-      {entry.evidence&&<div className="wb-stack-sm">
-        <span>{entry.evidence.format} · {entry.evidence.runtime}</span>
-        <span className="wb-hint">{entry.evidence.validation} · {entry.evidence.detail}</span>
-        <button className="wb-btn wb-btn-ghost wb-btn-xs" type="button" onClick={()=>void openPublisher(entry.evidence!.source).catch(e=>setEvidenceError(errMsg(e)))}>Publisher · {entry.revision.slice(0,10)}</button>
-        <ErrorNote error={evidenceError}/>
-      </div>}
+      {isPower ? (
+        <>
+          <div className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-word' }}>
+            {entry.repo}
+          </div>
+          {entry.evidence && (
+            <div className="wb-stack-sm">
+              <span>{entry.evidence.format} · {entry.evidence.runtime}</span>
+              <span className="wb-hint">{entry.evidence.validation} · {entry.evidence.detail}</span>
+              <button className="wb-btn wb-btn-ghost wb-btn-xs" type="button" onClick={()=>void openPublisher(entry.evidence!.source).catch(e=>setEvidenceError(errMsg(e)))}>Publisher · {entry.revision.slice(0,10)}</button>
+              <ErrorNote error={evidenceError}/>
+            </div>
+          )}
+        </>
+      ) : (
+        <details className="wb-disclosure">
+          <summary>
+            <span>Model details</span>
+            <CaretDown size={12} />
+          </summary>
+          <div className="wb-disclosure-body" style={{ padding: '10px 12px', gap: 6 }}>
+            <div className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-word' }}>
+              {entry.repo}
+            </div>
+            <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 11.5 }}>
+              <span className="wb-badge">
+                Est. RAM {fit && fit.estimatedBytes != null ? fmtBytes(fit.estimatedBytes) : 'unknown'}
+              </span>
+              <span className="wb-badge">Budget {fit ? fmtBytes(fit.budgetBytes) : '—'}</span>
+            </div>
+            {entry.evidence && (
+              <div className="wb-stack-sm">
+                <span style={{ fontSize: 12 }}>{entry.evidence.format} · {entry.evidence.runtime}</span>
+                <span className="wb-hint">{entry.evidence.validation} · {entry.evidence.detail}</span>
+                <button className="wb-btn wb-btn-ghost wb-btn-xs" style={{ alignSelf: 'flex-start' }} type="button" onClick={()=>void openPublisher(entry.evidence!.source).catch(e=>setEvidenceError(errMsg(e)))}>Publisher · {entry.revision.slice(0,10)}</button>
+                <ErrorNote error={evidenceError}/>
+              </div>
+            )}
+          </div>
+        </details>
+      )}
       {!entry.taskId && entry.recipes.length > 0 && !entry.recipes[0].workerReady && (
         <p className="wb-hint">Install the {entry.recipes[0].worker} worker from your source checkout with <code>sh scripts/worker-env.sh {entry.recipes[0].worker}</code>.</p>
       )}
@@ -189,20 +230,30 @@ function CatalogCard({
         </p>
       )}
       {!confirming ? (
-        <div style={{ marginTop: 'auto', paddingTop: 6 }}>
-          {entry.taskId && <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={()=>onTask(entry.taskId!)}>Set up task…</button>}
-          <button
-            type="button"
-            className="wb-btn wb-btn-secondary wb-btn-xs"
-            disabled={starting || tooLarge}
-            title={blockReason ?? undefined}
-            onClick={() => setConfirming(true)}
-          >
-            <CloudArrowDown size={14} />
-            <span>Download…</span>
-          </button>
+        <div className="wb-stack-sm" style={{ marginTop: 'auto', paddingTop: 8 }}>
+          <div className="wb-row" style={{ gap: 8 }}>
+            {entry.taskId && (
+              <button
+                type="button"
+                className="wb-btn wb-btn-secondary wb-btn-sm"
+                onClick={() => onTask(entry.taskId!)}
+              >
+                Set up task…
+              </button>
+            )}
+            <button
+              type="button"
+              className="wb-btn wb-btn-ghost wb-btn-sm"
+              disabled={starting || tooLarge}
+              title={blockReason ?? undefined}
+              onClick={() => setConfirming(true)}
+            >
+              <CloudArrowDown size={14} />
+              <span>Download…</span>
+            </button>
+          </div>
           {blockReason && (
-            <p className="wb-muted" style={{ fontSize: 12, margin: '6px 0 0' }}>{blockReason}</p>
+            <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>{blockReason}</p>
           )}
         </div>
       ) : (
@@ -565,30 +616,49 @@ function CatalogSection({ refreshInventory,onTask }: { onTask:(id:string)=>void;
       ) : entries.length === 0 ? (
         <Empty compact icon={<Package size={18} />} text="Catalog is empty." />
       ) : (
-        [...groups].map(([purpose, list]) => (
-          <div key={purpose} className="wb-stack-sm">
-            <h3 className="wb-section-title" style={{ fontSize: 13 }}>{purpose}</h3>
-            <div className="wb-grid-2">
-              {list.map((e) => (
-                <CatalogCard onTask={onTask}
-                  key={`${e.repo}@${e.revision}`}
-                  entry={e}
-                  starting={startingRepo === e.repo || tracks.some(t => t.repo === e.repo && t.state === 'downloading')}
-                  onStart={startDownload}
-                />
-              ))}
-            </div>
-          </div>
-        ))
+        <div className="wb-grid-2">
+          {[...groups].flatMap(([purpose, list]) =>
+            list.map((e) => (
+              <CatalogCard
+                onTask={onTask}
+                purpose={purpose}
+                key={`${e.repo}@${e.revision}`}
+                entry={e}
+                starting={
+                  startingRepo === e.repo ||
+                  tracks.some((t) => t.repo === e.repo && t.state === 'downloading')
+                }
+                onStart={startDownload}
+              />
+            )),
+          )}
+        </div>
       )}
 
     </section>
   );
 }
 
-export function ModelsView({onReady,startInSetup=false}:{startInSetup?:boolean;onReady:(id:string,binding?:string,vision?:boolean)=>void}): React.JSX.Element {
-  const sections = ['Catalog', 'Set up a task', 'Installed models', 'Verify offline library'] as const;
-  const [section, setSection] = useState<typeof sections[number]>(startInSetup ? 'Set up a task' : 'Catalog');
+export function ModelsView({
+  onReady,
+  startInSetup = false,
+  onStatusChanged,
+}: {
+  startInSetup?: boolean;
+  onReady: (id: string, binding?: string, vision?: boolean) => void;
+  onStatusChanged?: () => void;
+}): React.JSX.Element {
+  const { isPower } = useWorkspaceMode();
+  type ModelSection =
+    | 'Catalog'
+    | 'Set up a task'
+    | 'Installed models'
+    | 'Runtimes & Setup'
+    | 'Verify offline library';
+  const sections: ModelSection[] = isPower
+    ? ['Catalog', 'Set up a task', 'Installed models', 'Runtimes & Setup', 'Verify offline library']
+    : ['Catalog', 'Set up a task', 'Installed models', 'Runtimes & Setup'];
+  const [section, setSection] = useState<ModelSection>(startInSetup ? 'Set up a task' : 'Catalog');
   const [setupChoice,setSetupChoice]=useState('');
   const [models, setModels] = useState<Model[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -644,13 +714,27 @@ export function ModelsView({onReady,startInSetup=false}:{startInSetup?:boolean;o
 
   return (
     <section className="wb-stack-lg" aria-label="Models">
-      <nav className="wb-row" aria-label="Model sections">
-        {sections.map(label => (
-          <button key={label} type="button" aria-pressed={section === label}
-            className={`wb-btn wb-btn-sm ${section === label ? 'wb-btn-primary' : 'wb-btn-secondary'}`}
-            onClick={() => setSection(label)}>{label}</button>
+      <nav className="wb-segmented" aria-label="Model sections" style={{ alignSelf: 'flex-start' }}>
+        {sections.map((label) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={section === label}
+            className={`wb-seg-btn${section === label ? ' active' : ''}`}
+            onClick={() => setSection(label)}
+          >
+            {label}
+          </button>
         ))}
       </nav>
+      {section === 'Runtimes & Setup' && (
+        <ConnectionsView
+          onChanged={() => {
+            void load();
+            onStatusChanged?.();
+          }}
+        />
+      )}
       {section === 'Catalog' && <CatalogSection refreshInventory={() => void inspect()} onTask={id => {
         setSetupChoice(id);
         setSection('Set up a task');

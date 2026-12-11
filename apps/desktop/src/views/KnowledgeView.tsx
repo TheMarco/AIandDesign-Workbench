@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BookBookmark,
+  CaretDown,
   ChatCircleDots,
   FileCode,
   FolderPlus,
   MagnifyingGlass,
+  ShieldCheck,
   Trash,
 } from '@phosphor-icons/react';
 import { api, chooseDirectory } from '../api';
 import { ProjectChecks } from '../LocalControls';
+import { useWorkspaceMode } from '../theme';
 import { Empty, ErrorNote, JobFeedback, SkeletonList, useToast } from '../ui';
 import {
   basenameOf,
@@ -22,6 +25,7 @@ import {
 } from '../types';
 
 export function KnowledgeView(): React.JSX.Element {
+  const { isPower } = useWorkspaceMode();
   const [answerId, setAnswerId] = useState<string | null>(null);
   const answer = usePollJob(answerId);
   const [sources, setSources] = useState<KnowledgeSource[] | null>(null);
@@ -67,6 +71,8 @@ export function KnowledgeView(): React.JSX.Element {
     setError(null);
     try {
       await api('/knowledge/remove', { id });
+      setSourceId(current => current === id ? '' : current);
+      setHits(null);
       await load();
       toast.push('Knowledge source removed');
     } catch (e) {
@@ -207,7 +213,22 @@ export function KnowledgeView(): React.JSX.Element {
           )}
         </div>
 
-        <ProjectChecks sources={sources || []} />
+        {isPower ? (
+          <ProjectChecks sources={sources || []} />
+        ) : (
+          <details className="wb-disclosure">
+            <summary>
+              <span className="wb-row" style={{ gap: 7 }}>
+                <ShieldCheck size={15} />
+                <span>Developer: Approved project check commands</span>
+              </span>
+              <CaretDown size={12} />
+            </summary>
+            <div className="wb-disclosure-body" style={{ padding: 0, border: 'none' }}>
+              <ProjectChecks sources={sources || []} />
+            </div>
+          </details>
+        )}
       </section>
 
       <aside className="wb-surface wb-stack" aria-label="Knowledge search">

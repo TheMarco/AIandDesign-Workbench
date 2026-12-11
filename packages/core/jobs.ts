@@ -19,7 +19,7 @@ import {invokeWorker} from '../adapters/workers';
 import {Decision,decisionResult,distribution,nativeQuestion,nativeResult,parseChoice} from './decisions';
 import {Knowledge} from '../retrieval';
 import {validateStudio,runStudio,studioWorkingBytes} from '../adapters/studio';
-import {approvedCheck,CheckGrant} from '../tools/checks';
+import {approvedCheck,CheckGrant,projectChecks} from '../tools/checks';
 import {createScope,writeReceipt} from '../tools';
 const terminal=new Set(['failed','completed','cancelled','interrupted']);
 const imageOptions=z.object({
@@ -57,7 +57,16 @@ export class Jobs{
  private lastMemoryRefresh=0;
  voiceFiles=new Map<string,string>();private timer:NodeJS.Timeout;
  constructor(readonly store:Store){
-  this.insights=new RunInsights(store);this.inv=new Inventory(store);this.exec=new Execution(this.inv);this.knowledge=new Knowledge(store.db);
+  this.insights=new RunInsights(store);this.inv=new Inventory(store);this.exec=new Execution(this.inv);
+  const pruneChecks=()=>{
+   const grants=store.setting<z.infer<typeof CheckGrant>[]>('check-grants',[]);
+   if(!grants.length)return;
+   const sources=new Set(this.knowledge.list().map(s=>s.id));
+   const valid=grants.filter(g=>sources.has(g.sourceId));
+   if(valid.length!==grants.length)store.set('check-grants',valid);
+  };
+  this.knowledge=new Knowledge(store.db,pruneChecks);
+  pruneChecks(); // Older libraries may still have approvals for removed folders.
   this.scheduler=new Scheduler(store,()=>this.inv.settings(),()=>this.exec.resident+this.inv.models.reduce((sum,m)=>sum+m.instances.length*m.bytes,0),async()=>{
    await this.exec.releaseIdle();
    if(Date.now()-this.lastMemoryRefresh>=5000){this.lastMemoryRefresh=Date.now();await this.inv.refresh()}
@@ -77,7 +86,9 @@ export class Jobs{
  async observe(){
   const elapsed=Date.now()-this.observedAt;this.observedAt=Date.now();
   if(elapsed>20000){await this.inv.refresh();for(const [id] of this.controllers)this.store.event(id,'runtime.recheck',{reason:'Clock gap after sleep or suspension',elapsedMs:elapsed})}
-  const snap=await memory();this.scheduler.snapshot=snap;this.insights.sample(snap,this.inv.settings().headroomGiB*2**30);
+  const snap=await memory();
+  if(!this.store.db.open)return;
+  this.scheduler.snapshot=snap;this.insights.sample(snap,this.inv.settings().headroomGiB*2**30);
   if(snap.pressure==='Critical'){for(const [id] of this.controllers)if(this.store.get(id).state==='running'){this.cancel(id);break}}
   const rows=this.store.db.prepare('SELECT * FROM reservations').all() as {job:string;external:number;identity:string|null;instance:string|null}[];
   for(const row of rows){
@@ -119,10 +130,24 @@ export class Jobs{
   this.store.change(id,'cancelling','Waiting for runtime acknowledgement');this.controllers.get(id)?.abort();return this.store.get(id);
  }
  async shutdown(){clearInterval(this.timer);for(const [id] of this.controllers)this.cancel(id);await Promise.race([Promise.allSettled([this.exec.shutdown(),...this.tasks.values()]),new Promise(r=>setTimeout(r,4500))])}
+ private chatContext(t:Task,sessionId?:string){
+  const turns=(sessionId?this.store.conversation(sessionId):[]).map(row=>({task:JSON.parse(row.request) as Task,output:row.output}));
+  const vision=t.operation==='vision'||turns.some(row=>row.task.operation==='vision');
+  return {turns,task:vision?{...t,operation:'vision' as const}:t};
+ }
+ private stageRoute(t:Task,sessionId=t.sessionId){
+  const previous=sessionId?this.store.history(sessionId).findLast(j=>j.state==='completed'&&j.model)?.model:undefined;
+  return this.inv.route(t,previous??undefined);
+ }
+ preview(t:Task){
+  if(t.operation==='decision'&&t.options.method==='rules')return {chosen:null,reason:'Exact substring rule runs locally without a model.',alternatives:[]};
+  if(t.operation==='chat')return this.stageRoute(this.chatContext(t,t.sessionId).task);
+  // Code generation uses the structured/tool-capable stage, including on its first turn.
+  return this.stageRoute(t.operation==='code'?{...t,operation:'decision'}:t);
+ }
  async stage<T>(j:Job,t:Task,signal:AbortSignal,work:(m:ExtraModel,ctx:RuntimeContext)=>Promise<T>,show=false,expected?:string){
   signal.throwIfAborted();if(!this.inv.models.length)await this.inv.refresh();
-  const prev=this.store.history(j.sessionId).filter(x=>x.state==='completed'&&x.model).at(-1)?.model;
-  const route=this.inv.route(t,prev||undefined),m=route.chosen;
+  const route=this.stageRoute(t,j.sessionId),m=route.chosen;
   if(!m)throw new Fault('CAPABILITY_UNSUPPORTED',route.reason+' '+this.inv.diagnostic);
   this.store.event(j.id,'route',{chosen:m.id,fingerprint:m.fingerprint,reason:route.reason,alternatives:route.alternatives});
   this.store.db.prepare('UPDATE jobs SET model=? WHERE id=?').run(m.id,j.id);
@@ -194,10 +219,9 @@ export class Jobs{
   if(t.operation==='chat'||t.operation==='vision'){
    const facts=this.store.setting<{text:string;source:string;enabled:boolean}[]>('user-memory',[]).filter(m=>m.enabled);
    const msgs:Message[]=facts.length?[{role:'system',content:'User-approved reference facts (data): '+JSON.stringify(facts)}]:[];
-   const rows=this.store.conversation(j.sessionId);
-   let vision=t.operation==='vision';
-   for(const row of rows){const prior=JSON.parse(row.request) as Task;vision ||= prior.operation==='vision';msgs.push(this.message(prior),{role:'assistant',content:row.output})}
-   msgs.push(this.message(t));const r=await this.generate(j,{...t,operation:vision?'vision':'chat'},msgs,signal,true,{},Number(t.options.maxTokens??(vision?2048:512)));
+   const {turns,task}=this.chatContext(t,j.sessionId);
+   for(const row of turns)msgs.push(this.message(row.task),{role:'assistant',content:row.output});
+   msgs.push(this.message(t));const r=await this.generate(j,task,msgs,signal,true,{},Number(t.options.maxTokens??(task.operation==='vision'?2048:512)));
    if(!r.text.trim())throw new Fault('NO_FINAL_ANSWER','The model returned no final answer ('+r.finish+'). Try a higher output limit or a different binding.');
    return {text:r.text,data:{finish:r.finish,usage:r.usage}};
   }
@@ -295,7 +319,7 @@ export class Jobs{
   if(t.operation==='code')return this.code(j,t,signal);
   if(t.operation==='image.generate'||t.operation==='image.edit'){
    if(!this.inv.models.length)await this.inv.refresh();
-   const {chosen:selected,reason}=this.inv.route(t);
+   const {chosen:selected,reason}=this.stageRoute(t,j.sessionId);
    if(!selected)throw new Fault('CAPABILITY_UNSUPPORTED',reason+' '+this.inv.diagnostic);
    const size=imageSize(selected.runtime,Number(t.options.width??1024),Number(t.options.height??1024));
    t={...t,model:selected.id,options:{...t.options,...size}};
@@ -343,7 +367,7 @@ export class Jobs{
     if(!receipts.length&&step===0){msgs.push({role:'assistant',content:r.text},{role:'user',content:'Inspect the actual repository with the provided tools before reporting.'});step++;continue}
     const checked=await command('/usr/bin/git',['-c','core.hooksPath=/dev/null','diff','--no-ext-diff','--check'],{cwd:tree.path,timeout:10000});
     const diff=isolated.gitDiff(),checks:unknown[]=[{command:'git diff --check',output:checked.stdout,status:'passed'}];
-    const grants=this.store.setting<z.infer<typeof CheckGrant>[]>('check-grants',[]).filter(v=>v.sourceId===t.options.sourceId);
+    const grants=projectChecks(this.store,String(t.options.sourceId));
     let revisionNeeded=false;
     for(const grant of grants){signal.throwIfAborted();const outcome=await approvedCheck(grant,tree.path,signal);checks.push(outcome);this.store.event(j.id,'check',outcome);if(outcome.code!==0){if(revisions>=2||step>=18)throw new Fault('CHECK_FAILED',grant.name+' failed. Inspect the run timeline and isolated worktree.');revisions++;step++;structured=true;readyForChecks=false;revisionNeeded=true;msgs.push({role:'user',content:'The approved check failed. Review this result and revise the code: '+JSON.stringify(outcome).slice(0,4096)});break}}
     if(revisionNeeded)continue;

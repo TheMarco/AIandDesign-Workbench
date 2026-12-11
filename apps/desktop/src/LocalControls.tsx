@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle,
   FolderOpen,
@@ -40,22 +40,19 @@ export function ProjectChecks({ sources }: { sources: CheckSource[] }): React.JS
   const [formError, setFormError] = useState<string | null>(null);
   const toast = useToast();
 
-  const load = useCallback(async () => {
-    try {
-      setGrants(await api<CheckGrant[]>('/checks'));
-      setError(null);
-    } catch (e) {
-      setError(errMsg(e));
-    }
-  }, []);
-
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    if (!sourceId && sources.length > 0) setSourceId(sources[0].id);
-  }, [sources, sourceId]);
+    setSourceId(current => sources.some(s => s.id === current) ? current : sources[0]?.id ?? '');
+    // The service revokes checks when their source is removed.
+    let current = true;
+    setGrants(null);
+    api<CheckGrant[]>('/checks').then(next => {
+      if (current) {
+        setGrants(next);
+        setError(null);
+      }
+    }).catch(e => { if (current) setError(errMsg(e)); });
+    return () => { current = false; };
+  }, [sources]);
 
   async function save(next: CheckGrant[]): Promise<boolean> {
     setBusy(true);
@@ -228,7 +225,7 @@ export function ProjectChecks({ sources }: { sources: CheckSource[] }): React.JS
           <button
             type="button"
             className="wb-btn wb-btn-secondary wb-btn-sm"
-            disabled={busy || sources.length === 0}
+            disabled={busy || !grants || sources.length === 0}
             onClick={() => void add()}
           >
             <CheckCircle size={14} />

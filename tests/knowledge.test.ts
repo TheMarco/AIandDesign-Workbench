@@ -241,6 +241,12 @@ describe('safe repo tools: patch + receipt scenario', () => {
     execFileSync('git', ['add', '.'], { cwd: repo, stdio: 'ignore' });
     execFileSync('git', ['commit', '-m', 'init'], { cwd: repo, stdio: 'ignore' });
 
+    const subfolder = join(repo, 'docs');
+    mkdirSync(subfolder);
+    const docsOnly = createScope(subfolder);
+    assert.throws(() => docsOnly.createWorktree('.', 'HEAD', 'nested'), { code: 'NOT_REPO_ROOT' });
+    assert.deepEqual(docsOnly.listFiles().entries, []);
+
     const scope = createScope(dir);
     const wt = scope.createWorktree('repo', 'main', 'wt-1');
     assert.ok(wt.path.includes('.workbench-worktrees'));

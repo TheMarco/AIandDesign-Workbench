@@ -2,9 +2,20 @@ import path from 'node:path';
 import os from 'node:os';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {launch} from '../adapters/execute';
-import {Fault} from '../storage';
+import {canonical,Fault,type Store} from '../storage';
 import {z} from 'zod';
 export const CheckGrant=z.object({id:z.string().uuid(),sourceId:z.string().min(1),name:z.string().min(1).max(100),executable:z.string().min(1).max(4096),args:z.array(z.string().max(4096)).max(32)}).strict();
+export function* projectChecks(store:Store,sourceId:string){
+ const current=()=>store.setting<z.infer<typeof CheckGrant>[]>('check-grants',[]);
+ // Each check may take long enough for the user to revoke the next one.
+ for(const grant of current()){
+  if(grant.sourceId!==sourceId)continue;
+  if(!current().some(g=>g.id===grant.id&&canonical(g)===canonical(grant))){
+   throw new Fault('CHECK_REVOKED','Project check approval changed. Review the remaining checks before running them.');
+  }
+  yield grant;
+ }
+}
 export async function approvedCheck(grant:z.infer<typeof CheckGrant>,cwd:string,signal:AbortSignal){
  if(!path.isAbsolute(grant.executable))throw new Fault('POLICY_DENIED','Check grants require an absolute executable.');
  const home=mkdtempSync(path.join(os.tmpdir(),'workbench-check-'));

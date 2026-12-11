@@ -6,20 +6,85 @@ import {
   Cpu,
   Desktop,
   FolderPlus,
+  HardDrives,
   LockSimple,
   Moon,
   Plus,
   SlidersHorizontal,
+  Sparkle,
   Sun,
   Trash,
+  Wrench,
 } from '@phosphor-icons/react';
 import { api, chooseDirectory } from '../api';
 import { StorageControls } from '../StorageControls';
-import { useTheme, type ThemePreference } from '../theme';
+import {
+  useTheme,
+  useWorkspaceMode,
+  type ThemePreference,
+  type WorkspaceMode,
+} from '../theme';
 import { CopyButton, ErrorNote, SkeletonList, StatusNotice, useToast } from '../ui';
 import { errMsg, type Model, type Settings } from '../types';
 
 type Fact = { id: string; text: string; source: string; enabled: boolean };
+type SettingsTab = 'general' | 'memory' | 'storage' | 'engine';
+
+function WorkspaceModeSection(): React.JSX.Element {
+  const { mode, setMode } = useWorkspaceMode();
+  const options: { id: WorkspaceMode; label: string; sub: string; icon: React.ReactNode }[] = [
+    {
+      id: 'standard',
+      label: 'Standard',
+      sub: 'Calm, focused interface for chat, media creation, folders, and models. Advanced knobs stay tucked away until needed.',
+      icon: <Sparkle size={16} />,
+    },
+    {
+      id: 'power',
+      label: 'Power User',
+      sub: 'Shows the live top telemetry bar, Lab tools (Decisions, Workflows, Evaluations, Connections), route previews, and JSON metadata.',
+      icon: <Wrench size={16} />,
+    },
+  ];
+
+  return (
+    <section className="wb-surface wb-stack" aria-label="Interface mode">
+      <div className="wb-section-head">
+        <div>
+          <h2 className="wb-section-title">
+            <Sparkle size={16} />
+            <span>Workspace simplicity</span>
+          </h2>
+          <p className="wb-section-desc">
+            Choose how much detail is shown upfront. Every feature remains reachable anytime via ⌘K.
+          </p>
+        </div>
+      </div>
+      <div className="wb-grid-2" role="radiogroup" aria-label="Interface complexity">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={mode === o.id}
+            className={`wb-method-card${mode === o.id ? ' active' : ''}`}
+            onClick={() => setMode(o.id)}
+          >
+            <div className="wb-row" style={{ gap: 7 }}>
+              <span style={{ color: mode === o.id ? 'var(--accent)' : 'var(--ink-2)' }}>
+                {o.icon}
+              </span>
+              <span className="wb-method-name" style={{ textTransform: 'none' }}>
+                {o.label}
+              </span>
+            </div>
+            <span className="wb-method-desc">{o.sub}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function AppearanceSection(): React.JSX.Element {
   const { preference, setPreference, systemScheme } = useTheme();
@@ -121,10 +186,10 @@ function MemorySection(): React.JSX.Element {
         <div>
           <h2 className="wb-section-title">
             <Brain size={16} />
-            <span>Memory</span>
+            <span>Personal memory</span>
           </h2>
           <p className="wb-section-desc">
-            Explicit user-authored facts that can be toggled on or off for local chat turns.
+            Explicit notes and preferences that you can toggle on or off for local chat turns.
           </p>
         </div>
         <button
@@ -244,7 +309,7 @@ function BackupSection(): React.JSX.Element {
             <span>Backup</span>
           </h2>
           <p className="wb-section-desc">
-            Create a verified snapshot of the SQLite database, immutable media artifacts, checksums, and mutation receipts in a folder you choose.
+            Create a verified snapshot of your local conversations, media artifacts, and receipts in any folder you choose.
           </p>
         </div>
       </div>
@@ -278,6 +343,7 @@ function BackupSection(): React.JSX.Element {
 }
 
 export function SettingsView(): React.JSX.Element {
+  const [tab, setTab] = useState<SettingsTab>('general');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [models, setModels] = useState<Model[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -325,160 +391,193 @@ export function SettingsView(): React.JSX.Element {
     setRootsRaw((prev) => (prev.trim() ? `${prev.trim()}\n${dir}` : dir));
   }
 
-  if (!settings) {
-    return (
-      <section className="wb-stack" aria-label="Settings">
-        <ErrorNote error={error} />
-        <SkeletonList count={3} />
-      </section>
-    );
-  }
+  const tabs: [SettingsTab, string, React.ReactNode][] = [
+    ['general', 'General', <SlidersHorizontal size={14} key="g" />],
+    ['memory', 'Personal memory', <Brain size={14} key="m" />],
+    ['storage', 'Storage & backup', <HardDrives size={14} key="s" />],
+    ['engine', 'Engine & memory budget', <Cpu size={14} key="e" />],
+  ];
 
   return (
-    <section className="wb-stack-lg" aria-label="Settings" style={{ maxWidth: 920 }}>
-      <AppearanceSection />
-
-      <div className="wb-surface wb-stack">
-        <div className="wb-section-head">
-          <div>
-            <h2 className="wb-section-title">
-              <Cpu size={16} />
-              <span>Runtime &amp; memory budget</span>
-            </h2>
-            <p className="wb-section-desc">
-              Configure local listeners, model weight directories, default routing, and unified memory admission guardrails.
-            </p>
-          </div>
-          <span className="wb-badge ok">
-            <LockSimple size={12} weight="bold" /> Local-only
-          </span>
-        </div>
-
-        <div className="wb-grid-2">
-          <div className="wb-field">
-            <label className="wb-label" htmlFor="wb-set-port">LM Studio port</label>
-            <input
-              id="wb-set-port"
-              className="wb-input wb-mono wb-tabular"
-              type="number"
-              value={settings.lmPort}
-              onChange={(e) => setSettings({ ...settings, lmPort: Number(e.target.value) })}
-            />
-          </div>
-
-          <div className="wb-field">
-            <label className="wb-label" htmlFor="wb-set-default">Default model</label>
-            <input
-              id="wb-set-default"
-              className="wb-input wb-mono"
-              list="wb-model-ids"
-              value={settings.defaultModel}
-              onChange={(e) => setSettings({ ...settings, defaultModel: e.target.value })}
-              placeholder="Leave empty for automatic routing"
-            />
-            <datalist id="wb-model-ids">
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.runtime})
-                </option>
-              ))}
-            </datalist>
-          </div>
-        </div>
-
-        <div className="wb-field">
-          <div className="wb-label">
-            <label htmlFor="wb-set-roots">Model roots (one absolute directory per line)</label>
-            <button
-              type="button"
-              className="wb-btn wb-btn-secondary wb-btn-xs"
-              onClick={() => void addRootFolder()}
-            >
-              <FolderPlus size={13} />
-              <span>Add folder…</span>
-            </button>
-          </div>
-          <textarea
-            id="wb-set-roots"
-            className="wb-textarea wb-mono"
-            rows={3}
-            value={rootsRaw}
-            onChange={(e) => setRootsRaw(e.target.value)}
-            placeholder="Use Add folder… to select your model directory"
-          />
-        </div>
-
-        <div className="wb-grid-2">
-          <div className="wb-field">
-            <label className="wb-label" htmlFor="wb-set-frac">
-              <span>Managed memory fraction</span>
-              <span className="wb-mono wb-tabular" style={{ color: 'var(--accent)' }}>
-                {Math.round(settings.managedFraction * 100)}%
-              </span>
-            </label>
-            <div className="wb-row" style={{ flexWrap: 'nowrap' }}>
-              <input
-                type="range"
-                min={0.1}
-                max={0.95}
-                step={0.05}
-                style={{ flex: 1 }}
-                aria-label="Managed memory fraction slider"
-                value={settings.managedFraction}
-                onChange={(e) =>
-                  setSettings({ ...settings, managedFraction: Number(e.target.value) })
-                }
-              />
-              <input
-                id="wb-set-frac"
-                className="wb-input wb-mono wb-tabular"
-                style={{ width: 84, flex: 'none' }}
-                type="number"
-                step="0.05"
-                min={0}
-                max={1}
-                value={settings.managedFraction}
-                onChange={(e) =>
-                  setSettings({ ...settings, managedFraction: Number(e.target.value) })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="wb-field">
-            <label className="wb-label" htmlFor="wb-set-headroom">Headroom (GiB)</label>
-            <input
-              id="wb-set-headroom"
-              className="wb-input wb-mono wb-tabular"
-              type="number"
-              step="0.5"
-              min={0}
-              value={settings.headroomGiB}
-              onChange={(e) => setSettings({ ...settings, headroomGiB: Number(e.target.value) })}
-            />
-          </div>
-        </div>
-
-        <div className="wb-row-between">
-          <p className="wb-hint">Local-only: no hosted inference calls, no cloud API keys.</p>
+    <section className="wb-stack-lg" aria-label="Settings" style={{ maxWidth: 880 }}>
+      <div className="wb-segmented" role="tablist" aria-label="Settings categories" style={{ alignSelf: 'flex-start' }}>
+        {tabs.map(([id, label, icon]) => (
           <button
+            key={id}
             type="button"
-            className="wb-btn wb-btn-primary wb-btn-sm"
-            disabled={busy}
-            onClick={() => void save()}
+            role="tab"
+            aria-selected={tab === id}
+            className={`wb-seg-btn${tab === id ? ' active' : ''}`}
+            onClick={() => setTab(id)}
           >
-            <Check size={14} weight="bold" />
-            <span>{busy ? 'Saving…' : 'Save settings'}</span>
+            {icon}
+            <span>{label}</span>
           </button>
-        </div>
-
-        {saved && <StatusNotice text="Settings saved and runtime inventory updated." tone="ok" />}
-        <ErrorNote error={error} />
+        ))}
       </div>
 
-      <MemorySection />
-      <StorageControls />
-      <BackupSection />
+      {tab === 'general' && (
+        <div className="wb-stack-lg">
+          <WorkspaceModeSection />
+          <AppearanceSection />
+        </div>
+      )}
+
+      {tab === 'memory' && <MemorySection />}
+
+      {tab === 'storage' && (
+        <div className="wb-stack-lg">
+          <BackupSection />
+          <StorageControls />
+        </div>
+      )}
+
+      {tab === 'engine' && (
+        !settings ? (
+          <div className="wb-stack">
+            <ErrorNote error={error} />
+            <SkeletonList count={2} />
+          </div>
+        ) : (
+          <div className="wb-surface wb-stack">
+            <div className="wb-section-head">
+              <div>
+                <h2 className="wb-section-title">
+                  <Cpu size={16} />
+                  <span>Runtime &amp; memory budget</span>
+                </h2>
+                <p className="wb-section-desc">
+                  Configure local listeners, model weight directories, default routing, and unified memory admission guardrails.
+                </p>
+              </div>
+              <span className="wb-badge ok">
+                <LockSimple size={12} weight="bold" /> Local-only
+              </span>
+            </div>
+
+            <div className="wb-grid-2">
+              <div className="wb-field">
+                <label className="wb-label" htmlFor="wb-set-port">LM Studio port</label>
+                <input
+                  id="wb-set-port"
+                  className="wb-input wb-mono wb-tabular"
+                  type="number"
+                  value={settings.lmPort}
+                  onChange={(e) => setSettings({ ...settings, lmPort: Number(e.target.value) })}
+                />
+              </div>
+
+              <div className="wb-field">
+                <label className="wb-label" htmlFor="wb-set-default">Default model</label>
+                <input
+                  id="wb-set-default"
+                  className="wb-input wb-mono"
+                  list="wb-model-ids"
+                  value={settings.defaultModel}
+                  onChange={(e) => setSettings({ ...settings, defaultModel: e.target.value })}
+                  placeholder="Leave empty for automatic routing"
+                />
+                <datalist id="wb-model-ids">
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.runtime})
+                    </option>
+                  ))}
+                </datalist>
+              </div>
+            </div>
+
+            <div className="wb-field">
+              <div className="wb-label">
+                <label htmlFor="wb-set-roots">Model folders (one absolute directory per line)</label>
+                <button
+                  type="button"
+                  className="wb-btn wb-btn-secondary wb-btn-xs"
+                  onClick={() => void addRootFolder()}
+                >
+                  <FolderPlus size={13} />
+                  <span>Add folder…</span>
+                </button>
+              </div>
+              <textarea
+                id="wb-set-roots"
+                className="wb-textarea wb-mono"
+                rows={3}
+                value={rootsRaw}
+                onChange={(e) => setRootsRaw(e.target.value)}
+                placeholder="Use Add folder… to select your model directory"
+              />
+            </div>
+
+            <div className="wb-grid-2">
+              <div className="wb-field">
+                <label className="wb-label" htmlFor="wb-set-frac">
+                  <span>Managed memory fraction</span>
+                  <span className="wb-mono wb-tabular" style={{ color: 'var(--accent)' }}>
+                    {Math.round(settings.managedFraction * 100)}%
+                  </span>
+                </label>
+                <div className="wb-row" style={{ flexWrap: 'nowrap' }}>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={0.95}
+                    step={0.05}
+                    style={{ flex: 1 }}
+                    aria-label="Managed memory fraction slider"
+                    value={settings.managedFraction}
+                    onChange={(e) =>
+                      setSettings({ ...settings, managedFraction: Number(e.target.value) })
+                    }
+                  />
+                  <input
+                    id="wb-set-frac"
+                    className="wb-input wb-mono wb-tabular"
+                    style={{ width: 84, flex: 'none' }}
+                    type="number"
+                    step="0.05"
+                    min={0}
+                    max={1}
+                    value={settings.managedFraction}
+                    onChange={(e) =>
+                      setSettings({ ...settings, managedFraction: Number(e.target.value) })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="wb-field">
+                <label className="wb-label" htmlFor="wb-set-headroom">Headroom (GiB)</label>
+                <input
+                  id="wb-set-headroom"
+                  className="wb-input wb-mono wb-tabular"
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  value={settings.headroomGiB}
+                  onChange={(e) => setSettings({ ...settings, headroomGiB: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+
+            <div className="wb-row-between">
+              <p className="wb-hint">Local-only: no hosted inference calls, no cloud API keys.</p>
+              <button
+                type="button"
+                className="wb-btn wb-btn-primary wb-btn-sm"
+                disabled={busy}
+                onClick={() => void save()}
+              >
+                <Check size={14} weight="bold" />
+                <span>{busy ? 'Saving…' : 'Save settings'}</span>
+              </button>
+            </div>
+
+            {saved && <StatusNotice text="Settings saved and runtime inventory updated." tone="ok" />}
+            <ErrorNote error={error} />
+          </div>
+        )
+      )}
     </section>
   );
 }

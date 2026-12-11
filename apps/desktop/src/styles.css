@@ -2880,6 +2880,391 @@ dialog.wb-palette {
   .wb-composer-bar { padding-top: 6px; }
 }
 
+/* ============================================================================
+   Progressive Disclosure: Calm Standard Mode & Power User Mode
+   ============================================================================ */
+.wb-status-pill {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.25px;
+  font-weight: 520;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.wb-status-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.wb-status-pill.is-busy {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.wb-status-pill.is-warn {
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.wb-status-pill.is-bad {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.wb-status-pill-meta {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.75px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 520;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.wb-mode-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.wb-mode-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.wb-quiet-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 7px 24px;
+  font-size: 12.25px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink-2);
+}
+
+.wb-quiet-banner.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.wb-quiet-banner.is-bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Calm Centered Chat Workspace */
+.wb-chat-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  gap: 12px;
+}
+
+.wb-chat-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0 6px;
+  flex: none;
+}
+
+.wb-chat-welcome {
+  margin: auto 0;
+  padding: 24px 8px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+}
+
+.wb-chat-welcome-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.wb-chat-welcome-title {
+  margin: 0;
+  font-size: clamp(23px, 2.5vw, 30px);
+  font-weight: 640;
+  letter-spacing: -0.035em;
+  line-height: 1.16;
+  color: var(--ink);
+}
+
+.wb-chat-welcome-sub {
+  margin: 0;
+  font-size: 13.75px;
+  color: var(--ink-3);
+  max-width: 48ch;
+}
+
+.wb-prompt-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 680px;
+}
+
+.wb-prompt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.75px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 140ms ease, color 140ms ease, transform 120ms ease, background-color 140ms ease;
+}
+
+.wb-prompt-pill:hover {
+  border-color: var(--accent-border);
+  color: var(--ink);
+  transform: translateY(-1px);
+}
+
+.wb-prompt-pill svg {
+  color: var(--accent);
+}
+
+.wb-attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.wb-attach-chip button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 1px;
+  display: inline-flex;
+  border-radius: 50%;
+}
+
+.wb-attach-chip button:hover {
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.wb-turn-calm {
+  padding: 4px 2px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wb-turn-calm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wb-turn-calm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.72;
+  transition: opacity 140ms ease;
+}
+
+.wb-turn-calm:hover .wb-turn-calm-actions,
+.wb-turn-calm:focus-within .wb-turn-calm-actions {
+  opacity: 1;
+}
+
+/* Collapsible Advanced Disclosure */
+.wb-disclosure {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-recessed);
+  overflow: hidden;
+}
+
+.wb-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 13px;
+  cursor: pointer;
+  font-size: 12.75px;
+  font-weight: 560;
+  color: var(--ink-2);
+  list-style: none;
+  user-select: none;
+}
+
+.wb-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.wb-disclosure > summary:hover {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+
+.wb-disclosure-body {
+  padding: 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Human-Friendly Aspect Ratio Cards */
+.wb-aspect-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wb-aspect-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 8px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--bg-recessed);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.wb-aspect-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.wb-aspect-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.wb-aspect-dim {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  opacity: 0.78;
+}
+
+/* System Status Summary inside Status & Queue Dialog */
+.wb-sys-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.wb-sys-box {
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wb-sys-label {
+  font-size: 11.25px;
+  color: var(--ink-3);
+  font-weight: 550;
+}
+
+.wb-sys-val {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .wb-aspect-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .wb-sys-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wb-status-pill span:not(.wb-local-dot):not(.wb-pulse-dot),
+  .wb-mode-toggle span {
+    display: none;
+  }
+  .wb-status-pill,
+  .wb-mode-toggle {
+    justify-content: center;
+    padding: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -20,9 +20,17 @@ export function ensureArtifactSpace(bytes:number,freeBytes:number){
 }
 export function digest(data:Buffer|string){return createHash('sha256').update(data).digest('hex')}
 export function canonical(x:unknown):string {
-  if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';
-  if(x&&typeof x==='object')return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical((x as Record<string,unknown>)[k])).join(',')+'}';
+  if(Array.isArray(x))return '['+Array.from(x,v=>canonical(v??null)).join(',')+']';
+  if(x&&typeof x==='object'){
+    const obj=x as Record<string,unknown>;
+    return '{'+Object.keys(obj).sort().filter(k=>obj[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonical(obj[k])).join(',')+'}';
+  }
   return JSON.stringify(x);
+}
+// Older clones and bridge requests serialized absent optional fields literally.
+// These keys follow "assets" in canonical order. Quoted prompt text stays escaped.
+function storedRequest(raw:string){
+  return raw.replace(/,"(?:model|sessionId)":undefined(?=[,}])/g,'');
 }
 export class Fault extends Error {constructor(public code:string,message:string,public statusCode=400){super(message)}}
 export function sqlite(file:string){
@@ -65,7 +73,7 @@ export class Store {
     const key=client+':'+t.idempotencyKey, body=canonical(t);
     return this.db.transaction(()=>{
       const old=this.db.prepare('SELECT id,request FROM jobs WHERE idem=?').get(key) as {id:string;request:string}|undefined;
-      if(old){if(old.request!==body&&old.request!=='retired:'+digest(body))throw new Fault('IDEMPOTENCY_CONFLICT','This submission key already identifies a different request.',409);return {job:this.get(old.id),fresh:false}}
+      if(old){if(storedRequest(old.request)!==body&&old.request!=='retired:'+digest(body))throw new Fault('IDEMPOTENCY_CONFLICT','This submission key already identifies a different request.',409);return {job:this.get(old.id),fresh:false}}
       const session=t.sessionId||randomUUID(),id=randomUUID(),at=now();
       if(t.sessionId && !this.session(session))throw new Fault('SESSION_MISSING','Session does not exist.',404);
       this.db.prepare('INSERT INTO sessions VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated').run(session,t.prompt.slice(0,80),at);
@@ -84,13 +92,19 @@ export class Store {
     this.get(id);
     const {request}=this.db.prepare('SELECT request FROM jobs WHERE id=?').get(id) as {request:string};
     if(request.startsWith('retired:'))throw new Fault('REQUEST_RETIRED','The input for this run has been removed.');
-    return JSON.parse(request) as Task;
+    return JSON.parse(storedRequest(request)) as Task;
   }
   session(id:string){return this.db.prepare('SELECT * FROM sessions WHERE id=?').get(id) as Session|undefined}
   sessions(){return this.db.prepare('SELECT * FROM sessions ORDER BY updated DESC').all() as Session[]}
   private inherited(id:string){return this.db.prepare('SELECT job FROM branch_turns WHERE session=? ORDER BY position').all(id) as {job:string}[]}
   history(id:string){return [...this.inherited(id).map(r=>this.get(r.job)),...(this.db.prepare('SELECT '+fields+' FROM jobs WHERE sessionId=? ORDER BY rowid').all(id) as Row[]).map(job)]}
-  conversation(id:string){const read=this.db.prepare('SELECT request,output FROM jobs WHERE id=?');return this.history(id).filter(j=>j.state==='completed'&&['chat','vision'].includes(j.operation)).map(j=>read.get(j.id) as {request:string;output:string}).filter(j=>!j.request.startsWith('retired:'))}
+  conversation(id:string){
+    const read=this.db.prepare('SELECT request FROM jobs WHERE id=?');
+    return this.history(id).filter(j=>j.state==='completed'&&['chat','vision'].includes(j.operation)).flatMap(j=>{
+      const {request}=read.get(j.id) as {request:string};
+      return request.startsWith('retired:')?[]:[{request:storedRequest(request),output:j.output}];
+    });
+  }
   branch(id:string,through:string){return this.db.transaction(()=>{
     const source=this.session(id);if(!source)throw new Fault('SESSION_MISSING','Unknown session.',404);
     const history=this.history(id);const end=history.findIndex(j=>j.id===through&&j.state==='completed');
@@ -131,7 +145,7 @@ export class Store {
         AND j.request NOT LIKE 'retired:%' AND NOT EXISTS(SELECT 1 FROM branch_turns b WHERE b.job=j.id)
         AND NOT EXISTS(SELECT 1 FROM reservations r WHERE r.job=j.id)`).all(cutoff) as {id:string;request:string}[];
       const retire=this.db.prepare("UPDATE jobs SET prompt='[Expired]',output='',result=NULL,error=NULL,request=? WHERE id=?");
-      for(const row of eligible){this.db.prepare('DELETE FROM events WHERE job=?').run(row.id);retire.run('retired:'+digest(row.request),row.id)}
+      for(const row of eligible){this.db.prepare('DELETE FROM events WHERE job=?').run(row.id);retire.run('retired:'+digest(storedRequest(row.request)),row.id)}
       this.db.prepare("UPDATE sessions SET title='Expired history' WHERE updated<? AND NOT EXISTS(SELECT 1 FROM jobs WHERE sessionId=sessions.id AND request NOT LIKE 'retired:%')").run(cutoff);
       return eligible.length;
     })();

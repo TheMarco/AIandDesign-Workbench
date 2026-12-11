@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
+export type WorkspaceMode = 'standard' | 'power';
 
 const STORAGE_KEY = 'workbench-color-scheme';
+const MODE_KEY = 'workbench-ui-mode';
 
 function readStoredPreference(): ThemePreference {
   try {
@@ -12,6 +14,16 @@ function readStoredPreference(): ThemePreference {
     /* localStorage may be unavailable */
   }
   return 'system';
+}
+
+function readStoredMode(): WorkspaceMode {
+  try {
+    const val = localStorage.getItem(MODE_KEY);
+    if (val === 'power' || val === 'standard') return val;
+  } catch {
+    /* ignore */
+  }
+  return 'standard';
 }
 
 function getSystemScheme(): 'light' | 'dark' {
@@ -55,7 +67,6 @@ export function useTheme() {
   const toggleQuick = useCallback(() => {
     const rendered = preference === 'system' ? systemScheme : preference;
     const target: 'light' | 'dark' = rendered === 'dark' ? 'light' : 'dark';
-    // Follows Modern Web Guidance two-state toggle: if target matches system, clear override.
     if (target === systemScheme) {
       setPreference('system');
     } else {
@@ -93,6 +104,68 @@ export function useTheme() {
 
   const resolved: 'light' | 'dark' = preference === 'system' ? systemScheme : preference;
   return { preference, setPreference, resolved, systemScheme, toggleQuick };
+}
+
+// ---- Standard vs. Power User Progressive Disclosure Context ----
+interface WorkspaceModeCtx {
+  mode: WorkspaceMode;
+  isPower: boolean;
+  setMode: (next: WorkspaceMode) => void;
+  toggleMode: () => void;
+}
+
+const WorkspaceModeContext = createContext<WorkspaceModeCtx>({
+  mode: 'standard',
+  isPower: false,
+  setMode: () => {},
+  toggleMode: () => {},
+});
+
+export function WorkspaceModeProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const [mode, setModeState] = useState<WorkspaceMode>(readStoredMode);
+
+  const setMode = useCallback((next: WorkspaceMode) => {
+    setModeState(next);
+    try {
+      localStorage.setItem(MODE_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const toggleMode = useCallback(() => {
+    setModeState((prev) => {
+      const next: WorkspaceMode = prev === 'power' ? 'standard' : 'power';
+      try {
+        localStorage.setItem(MODE_KEY, next);
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MODE_KEY) setModeState(readStoredMode());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  return React.createElement(
+    WorkspaceModeContext.Provider,
+    { value: { mode, isPower: mode === 'power', setMode, toggleMode } },
+    children,
+  );
+}
+
+export function useWorkspaceMode(): WorkspaceModeCtx {
+  return useContext(WorkspaceModeContext);
 }
 
 /**
