@@ -1852,5 +1852,129 @@
         "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
       }
     ]
+  },
+  "ACE-Music/Ace-Step1.5": {
+    "repo": "ACE-Music/Ace-Step1.5",
+    "revision": "19671f406d603126926c1b7e2adc169acbcade22",
+    "gated": false,
+    "license": "MIT",
+    "bytes": 6336686268,
+    "files": [
+      {
+        "name": "Qwen3-Embedding-0.6B/added_tokens.json",
+        "bytes": 707,
+        "gitBlob": "b54f9135e44c1e81047e8d05cb027af8bc039eed"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B/chat_template.jinja",
+        "bytes": 4116,
+        "gitBlob": "699ff8df401fe4788525e9c1f9b86a99eadd6230"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B/config.json",
+        "bytes": 1359,
+        "gitBlob": "21bd712c76114dc22587c6eeb84ab64186c9d245"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B/merges.txt",
+        "bytes": 1671853,
+        "gitBlob": "31349551d90c7606f325fe0f11bbb8bd5fa0d7c7"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B/model.safetensors",
+        "bytes": 1191586416,
+        "sha256": "0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B/special_tokens_map.json",
+        "bytes": 613,
+        "gitBlob": "ac23c0aaa2434523c494330aeb79c58395378103"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B/tokenizer.json",
+        "bytes": 11423705,
+        "sha256": "def76fb086971c7867b829c23a26261e38d9d74e02139253b38aeb9df8b4b50a"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B/tokenizer_config.json",
+        "bytes": 5404,
+        "gitBlob": "ddaf69808214a44fdd26d3785b66c1367c78277a"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B/vocab.json",
+        "bytes": 2776833,
+        "gitBlob": "4783fe10ac3adce15ac8f358ef5462739852c569"
+      },
+      {
+        "name": "README.md",
+        "bytes": 5496,
+        "gitBlob": "a3115cec283fbdc2d500aa50fdffac3c87e6689a"
+      },
+      {
+        "name": "acestep-v15-turbo/config.json",
+        "bytes": 1968,
+        "gitBlob": "6a0b5c09a654614302947fd1d7041f7ed0764d8c"
+      },
+      {
+        "name": "acestep-v15-turbo/configuration_acestep_v15.py",
+        "bytes": 13130,
+        "gitBlob": "965a1b73afb1c89d0959c7d80691e487fdfde505"
+      },
+      {
+        "name": "acestep-v15-turbo/model.safetensors",
+        "bytes": 4787825604,
+        "sha256": "3f6e0797fad420a39bd33979eb6e840e30989e34a3794e843d23b60ec6e422d7"
+      },
+      {
+        "name": "acestep-v15-turbo/modeling_acestep_v15_turbo.py",
+        "bytes": 96036,
+        "gitBlob": "fa1162a5a01cc45c7959f3c531e2a8272ca05104"
+      },
+      {
+        "name": "acestep-v15-turbo/silence_latent.pt",
+        "bytes": 3841215,
+        "sha256": "a778e9dd942f5e8b2c09c55370782d318834432b03dabbcdf70e6ed49ad6358b"
+      },
+      {
+        "name": "vae/config.json",
+        "bytes": 425,
+        "gitBlob": "f49eb7b261dde15ed29c0fa1e790251dcecbd280"
+      },
+      {
+        "name": "vae/diffusion_pytorch_model.safetensors",
+        "bytes": 337431388,
+        "sha256": "da17edb604c40deaf09e9b24974e590d1ca83a374070e5d0884cfa4bed9a99b0"
+      }
+    ]
+  },
+  "xinntao/Real-ESRGAN": {
+    "repo": "xinntao/Real-ESRGAN",
+    "revision": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+    "gated": false,
+    "license": "BSD-3-Clause",
+    "bytes": 67040989,
+    "files": [
+      {
+        "name": "RealESRGAN_x4plus.pth",
+        "bytes": 67040989,
+        "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+        "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
+      }
+    ]
+  },
+  "Rikorose/DeepFilterNet": {
+    "repo": "Rikorose/DeepFilterNet",
+    "revision": "4601e7f4e4c03e59a4c5b5000216ef3add3e808799cfccd95e14e83ea4611081",
+    "gated": false,
+    "license": "MIT or Apache-2.0",
+    "bytes": 27877081,
+    "files": [
+      {
+        "name": "deep-filter-v056",
+        "bytes": 27877081,
+        "sha256": "4601e7f4e4c03e59a4c5b5000216ef3add3e808799cfccd95e14e83ea4611081",
+        "url": "https://github.com/Rikorose/DeepFilterNet/releases/download/v0.5.6/deep-filter-0.5.6-aarch64-apple-darwin"
+      }
+    ]
   }
 }

@@ -42,6 +42,9 @@ const TOOL_META: Record<string, { name: string; input: string }> = {
   'studio:mesh': { name: 'Image to mesh', input: 'image' },
   'studio:krea': { name: 'Create image (Krea)', input: 'prompt' },
   'studio:wan': { name: 'Short video (Wan)', input: 'prompt-image' },
+  'studio:ltx': { name: 'Video with sound (LTX-2.3)', input: 'prompt-image' },
+  'studio:upscale': { name: 'Upscale 4× (Real-ESRGAN)', input: 'image' },
+  'studio:denoise': { name: 'Clean up speech (DeepFilterNet3)', input: 'audio' },
 };
 
 function normalizeSetup(raw: unknown): StudioToolStatus[] {
@@ -63,7 +66,7 @@ function normalizeSetup(raw: unknown): StudioToolStatus[] {
       ready,
       reason: ready
         ? undefined
-        : String(r.reason ?? r.detail ?? r.status ?? 'Not set up yet.'),
+        : String(r.reason ?? r.detail ?? r.status ?? `Open Models → Set up a task and choose “${r.name ?? meta.name}”.`),
       gates: Array.isArray(r.gates) ? r.gates : undefined,
       missing: Array.isArray(r.missing) ? r.missing : undefined,
     });
@@ -118,16 +121,17 @@ function ClickPoint({ assetId, onPoint }: { assetId: string; onPoint: (x: number
   );
 }
 
-export function StudioTools({ onDone, assets, onUploaded, initialTool }: {
+export function StudioTools({ onDone, assets, onUploaded, initialTool, initialAsset }: {
   onDone: () => void;
   assets: AssetRec[] | null;
   onUploaded: () => void;
   initialTool?: string;
+  initialAsset?: string;
 }): React.JSX.Element {
   const [tools, setTools] = useState<StudioToolStatus[] | null>(null);
   const [toolId, setToolId] = useState(initialTool ?? '');
   const [prompt, setPrompt] = useState('');
-  const [assetId, setAssetId] = useState('');
+  const [assetId, setAssetId] = useState(initialAsset ?? '');
   const [sourceId, setSourceId] = useState('');
   const [sources, setSources] = useState<KnowledgeSource[] | null>(null);
   const [x, setX] = useState('');
@@ -215,7 +219,7 @@ export function StudioTools({ onDone, assets, onUploaded, initialTool }: {
         if (height.trim()) options.height = Number(height);
         if (steps.trim()) options.steps = Number(steps);
         if (seed.trim()) options.seed = Number(seed);
-        if (toolId === 'studio:wan' && frames.trim()) options.frames = Number(frames);
+        if (input === 'prompt-image' && frames.trim()) options.frames = Number(frames);
       }
       const created = await api<Job>(
         '/jobs',
@@ -348,7 +352,7 @@ export function StudioTools({ onDone, assets, onUploaded, initialTool }: {
           </div>
         </div>
       )}
-      {tool?.ready && toolId === 'studio:wan' && (
+      {tool?.ready && input === 'prompt-image' && (
         <div className="wb-field" style={{ maxWidth: 200 }}>
           <label className="wb-label" htmlFor="wb-st-frames">Frames</label>
           <input id="wb-st-frames" className="wb-input wb-mono" value={frames} onChange={(e) => setFrames(e.target.value)} inputMode="numeric" />

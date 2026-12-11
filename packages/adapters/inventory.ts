@@ -43,7 +43,7 @@ export async function localFetch(port:number,route:string,init:RequestInit={},to
  if(!res.ok){const diagnostic=(await res.text()).slice(0,600);throw new Fault(res.status===401?'AUTH_REQUIRED':'RUNTIME_ERROR',res.status===401?'LM Studio requires a valid local API token.':('Runtime HTTP '+res.status+' '+diagnostic),502)}
  return res;
 }
-export type ExtraModel=Model&{identity?:string,variant?:string,loadKey?:string,recipe?:string,python?:string,binary?:string};
+export type ExtraModel=Model&{identity?:string,variant?:string,loadKey?:string,recipe?:string,python?:string,binary?:string,workingBytes?:number};
 function directModels(roots:string[],managed:Record<string,string>={}):ExtraModel[]{
  const out:ExtraModel[]=[];const fallback=llamaBinary();let bin=fallback;const seen=new Set<string>();let scanned=0;
  function walk(dir:string,depth:number){

@@ -32,5 +32,32 @@
       "bytes": 1412681728,
       "sha256": "5e4dc4638ff09ed3a0173f907a78d2dde90c56ef855070059b594dd0c7a75a1e"
     }
+  ],
+  "ltx": [
+    {
+      "name": "ltx_2.3_22b_distilled_1.1_q8p.ckpt",
+      "bytes": 26094858240,
+      "sha256": "ebb0c337ef43a39d6952ca35a1f245b33bfc3e4c9d9451e7138b926075f0b8dd"
+    },
+    {
+      "name": "gemma_3_12b_it_qat_q8p.ckpt",
+      "bytes": 13140815872,
+      "sha256": "9292a7107d30b6eef8282654c9746ac2e868a6d00704bdb9cfdadf45d4c325af"
+    },
+    {
+      "name": "ltx_2.3_audio_video_vae_f16.ckpt",
+      "bytes": 1820950528,
+      "sha256": "72e4c23b34e631599773b05beb7e355c00d36feb983fe9746d351b58a4be4f02"
+    },
+    {
+      "name": "ltx_2.3_spatial_upscaler_x2_1.1_f16.ckpt",
+      "bytes": 998080512,
+      "sha256": "30f695c0b24a59a6490f1552c025124d713f61d4e6a90da6b0def038c8caa845"
+    },
+    {
+      "name": "ltx_2.3_spatial_upscaler_x1.5_f16.ckpt",
+      "bytes": 1092734976,
+      "sha256": "249f5bd521472a952775e0cb9729836d2fc9ab488ca64e08329e19dd07060157"
+    }
   ]
 }

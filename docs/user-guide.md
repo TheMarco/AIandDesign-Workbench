@@ -121,6 +121,18 @@ FLUX.3, Krea and Wan setup includes the native Draw Things CLI and its companion
 
 ## Images, voice and music
 
+### Make a song with your own lyrics
+
+In **Models → Set up a task**, choose **Make a song with vocals using ACE-Step 1.5 Turbo**, choose your library drive and complete setup. Open **Media → Generate audio → Music** and select the ACE-Step recipe. In **Prompt**, describe the genre, tempo and voice, for example “upbeat acoustic folk, solo alto, fingerpicked guitar.” Put the words to sing in **Lyrics**, choose a duration and generate. Leave the lyrics empty for an instrumental. Play the WAV in the result or open it later in **Runs**.
+
+### Generate a shot with synchronized sound
+
+Set up **Generate video with sound using LTX-2.3 Distilled** on your model drive. It uses the local Draw Things engine and includes a text encoder and an audio/video decoder. Open it in **Media → Studio tools**. Try “A glass marble rolls across a wooden table, makes two sharp taps against a cup, then stops.” An image is optional. Start with 512 × 320, 49 frames and 8 steps for a short test. Play the resulting MP4 with sound enabled. Setup shows the download size, rendering workspace and memory estimate. Temporary model copies stay on the selected drive and are removed after each render.
+
+### Enlarge an image or clean up a recording
+
+Set up **Upscale an image 4× with Real-ESRGAN** or **Clean up speech with DeepFilterNet3**. In Media history, choose **Upscale 4×** on a PNG or JPEG, or **Clean up speech** on an audio file. Workbench selects the file and tool. Click **Run Studio tool** and compare the result with your original. You can also upload a new file from **Media → Studio tools**. The upscaler writes a PNG at four times the width and height. Speech cleanup writes a 48 kHz WAV. All four recipes in this section run without LM Studio.
+
 ### Make a second colorway
 
 **You’ll need** the green cup in your Media history, or a PNG or JPEG of your own product. **You’ll get** a second image with a new finish, alongside the original.

@@ -11,6 +11,16 @@ import {taskPlans} from '../packages/adapters/task-plans';
 import {checkPublisherAccess,taskSetupRoutes} from '../apps/service/task-setup';
 import {defaults,Inventory} from '../packages/adapters/inventory';
 import {GiB} from '../packages/core/scheduler';
+import {validate} from '../packages/core/jobs';
+
+test('lyrics select a vocal model and video uses a supported frame count',()=>{
+ const song={idempotencyKey:'song',operation:'audio.music',prompt:'Folk song',options:{lyrics:'Follow the river'}};
+ assert.equal(validate(song).model,'audio.acestep-1.5');
+ assert.throws(()=>validate({...song,model:'audio.stable-audio-music'}),/ACE-Step/);
+ const video={idempotencyKey:'video',operation:'studio.tool',prompt:'Drum solo',options:{frames:13}};
+ assert.equal(validate({...video,model:'studio:ltx'}).options.frames,17);
+ assert.equal(validate({...video,model:'studio:wan'}).options.frames,13);
+});
 
 test('curated tasks include the full pipeline and enforce an installed-memory fit',()=>{
  const plans=taskPlans({total:16*GiB,available:12*GiB},defaults);
@@ -19,6 +29,11 @@ test('curated tasks include the full pipeline and enforce an installed-memory fi
  assert.equal(plans.find(p=>p.id==='studio:midi')?.fits,true);
  assert.equal(plans.find(p=>p.id==='studio:search')?.parts.length,2);
  assert.equal(plans.find(p=>p.id==='draw:flux3')?.native?.length,3);
+ assert.deepEqual(plans.find(p=>p.id==='audio.acestep-1.5')?.recipes,['audio.acestep-1.5']);
+ const ltx=plans.find(p=>p.id==='studio:ltx')!;
+ assert.equal(ltx.fits,false);
+ assert.ok(ltx.native?.some(file=>file.name.includes('audio_video_vae')));
+ for(const id of ['studio:upscale','studio:denoise'])assert.equal(plans.find(plan=>plan.id===id)?.fits,true);
  assert.deepEqual(plans.find(p=>p.id==='image.flux2-klein4.generate')?.recipes,['image.flux2-klein4.generate','image.flux2-klein4.edit']);
 });
 

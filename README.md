@@ -69,11 +69,11 @@ Open **Models → Set up a task**, choose **Chat locally with a small Qwen model
 | What you can set up | Examples |
 | --- | --- |
 | Chat, code and decisions | Small standalone Qwen chat, Qwen3-Coder-Next, Decision-4B |
-| Images and video | FLUX.2 generation and editing, FLUX.3 Klein in Draw Things, Z-Image Turbo, Krea 2 Turbo, Wan 2.2 video |
+| Images and video | FLUX.2 and FLUX.3 Klein, Z-Image Turbo, Krea 2 Turbo, Real-ESRGAN 4× upscaling, Wan 2.2 video and LTX-2.3 Distilled video with synchronized sound |
 | Image analysis and 3D | SAM subject masks, Depth Anything depth maps, Stable Fast 3D textured GLB for Blender |
 | Documents and search | Granite Docling PDF or image to Markdown, local Qwen embeddings and reranking over a granted project |
 | Speech | Whisper and Parakeet transcription, speaker labels with pyannote, Qwen audio understanding, Kokoro and Qwen3-TTS speech |
-| Music and sound | Stable Audio music and effects, Demucs stems, Basic Pitch audio to MIDI |
+| Music and sound | ACE-Step 1.5 Turbo songs with custom lyrics, Stable Audio instrumentals and effects, DeepFilterNet3 speech cleanup, Demucs stems and Basic Pitch audio to MIDI |
 
 The task installer manages model setup entirely within the built desktop app. Model weights, downloaded runtimes, Python environments and package caches belong to the selected library. Keep a removable library connected while using its tasks. Existing LM Studio libraries and manually registered engines remain available through **Connections**. The advanced **Catalog** also lists individual files, including downloads that need a custom binding. The built-in guide includes a walkthrough. [Task setup guide](docs/user-guide.md#install-or-reconnect-a-media-engine)
 

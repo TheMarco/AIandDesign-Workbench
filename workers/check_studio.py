@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 MODULES = {
+    "upscale": ["spandrel", "torch", "PIL.Image"], "denoise": ["imageio_ffmpeg"],
     "mask": ["coremltools", "PIL.Image"], "depth": ["coremltools", "PIL.Image"],
     "document": ["transformers", "docling_core.types.doc.document", "pypdfium2"],
     "search": ["torch", "transformers"], "transcribe": ["parakeet_mlx.utils"],
@@ -22,6 +23,10 @@ if __name__ == "__main__":
         sys.path.insert(0, str(args.library / ".workbench-envs" / "sf3d-src"))
     for name in MODULES[args.task]:
         importlib.import_module(name)
+    if args.task == "denoise":
+        import imageio_ffmpeg
+        import subprocess
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-version"], check=True, stdout=subprocess.DEVNULL)
     if args.task == "midi":
         import onnxruntime
         onnxruntime.InferenceSession(str(next(args.model.rglob("*.onnx"))), providers=["CPUExecutionProvider"])

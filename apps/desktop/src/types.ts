@@ -60,6 +60,9 @@ export const STUDIO_TOOL_IDS = [
   'studio:mesh',
   'studio:krea',
   'studio:wan',
+  'studio:ltx',
+  'studio:upscale',
+  'studio:denoise',
 ] as const;
 
 export interface StudioToolStatus {

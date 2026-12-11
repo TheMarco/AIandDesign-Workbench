@@ -31,6 +31,10 @@ During the first ComfyUI check its legacy migration renamed the existing `app/us
 | Speech and transcription | An installed macOS voice generated WAV audio. Faster-whisper 1.2.1 returned “Offline speech works.” Digital silence produced zero segments and an empty draft. The user confirmed that holding the microphone control in the packaged app produced an editable transcript. The temporary raw capture directory was empty afterward. |
 | Waveform understanding | MLX Audio 0.6.10 with Qwen2-Audio-7B-Instruct-4bit identified the words “local speech is ready” from the actual waveform. Job `f6013b9a-6568-4079-8be6-12de939e446f`. |
 | Stable Audio 3 Small | Separate MLX music and SFX pipelines produced 44.1 kHz stereo PCM, three and two seconds respectively. Duration, channels and file headers were inspected. |
+| ACE-Step 1.5 Turbo | Generated a 45-second song through the desktop job queue. Local waveform transcription recovered the opening English verse. |
+| Real-ESRGAN x4plus | Enlarged the 256 × 256 mug to a 1024 × 1024 PNG through Media. |
+| LTX-2.3 Distilled 1.1 | Rendered 49 frames at 512 × 320 and 25 fps on the M3 Max. The MP4 contained H.264 video and non-silent 48 kHz stereo AAC. Setup still reported Ready after rendering. |
+| DeepFilterNet3 | Cleaned a spoken phrase mixed with pink noise and returned a 48 kHz WAV with the original duration. |
 | Local clients | Codex CLI 0.163.0 completed a Responses tool/result round trip and printed WORKBENCH_READY. Exclusive direct mode returned DIRECT_READY. A conflicting speech job queued and ran after release. A maintained MCP client listed eight tools, submitted the speech job, disconnected, reconnected and read 4,096 of 59,072 audio bytes. Flint did not consistently choose the optional MCP tool from a natural-language instruction. |
 
 ## Acceptance matrix
@@ -60,4 +64,4 @@ During the first ComfyUI check its legacy migration renamed the existing `app/us
 | A33–34 · Boundaries and backup | Policy and observed. Source-root and symlink escapes, remote inputs, unapproved hosted tools and unauthenticated requests were rejected. Restore verifies database, artifacts and mutation receipts. |
 | A35 · Accessible controls | Inspected the running native accessibility tree, task navigation, media tabs and editable microphone result. Keyboard shortcuts and reduced-motion styles are implemented. A full VoiceOver walkthrough was not performed. |
 
-Optional whisper.cpp requires an installed compatible whisper-cli and a GGML speech model. Optional ACE-Step requires its locked environment and complete local weights. Neither optional binding has a hardware inference result on this installation. The working speech, music and SFX routes are listed above. Hybrid embeddings and learned reranking remain deferred until there is a measured retrieval improvement over FTS5/BM25.
+Optional whisper.cpp requires an installed compatible whisper-cli and a GGML speech model. Hardware inference with the optional whisper.cpp binding remains unverified on this installation. The working speech, music and SFX routes are listed above. Hybrid embeddings and learned reranking remain deferred until there is a measured retrieval improvement over FTS5/BM25.

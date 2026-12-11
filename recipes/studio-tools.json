@@ -18,6 +18,37 @@
     "budgetGiB": 18
   },
   {
+    "id": "ltx",
+    "name": "Generate video with sound using LTX-2.3 Distilled",
+    "input": "prompt-image",
+    "draw": "ltx_2.3_22b_distilled_1.1_q8p.ckpt",
+    "output": "video/mp4",
+    "extension": "mp4",
+    "budgetGiB": 48
+  },
+  {
+    "id": "upscale",
+    "name": "Upscale an image 4× with Real-ESRGAN",
+    "input": "image",
+    "family": "studio-upscale",
+    "worker": "studio_finish.py",
+    "repos": ["xinntao/Real-ESRGAN"],
+    "output": "image/png",
+    "extension": "png",
+    "budgetGiB": 3
+  },
+  {
+    "id": "denoise",
+    "name": "Clean up speech with DeepFilterNet3",
+    "input": "audio",
+    "family": "studio-denoise",
+    "worker": "studio_finish.py",
+    "repos": ["Rikorose/DeepFilterNet"],
+    "output": "audio/wav",
+    "extension": "wav",
+    "budgetGiB": 1
+  },
+  {
     "id": "mask",
     "name": "Select a subject with SAM 2.1",
     "input": "point-image",

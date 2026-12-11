@@ -85,6 +85,7 @@ function remaining(p:Publisher,dir:string){
  },0);
 }
 function runtimeSpace(plan:TaskPlan){
+ if(plan.id==='studio:ltx')return plan.bytes+300*2**20;
  if(plan.kind==='gguf')return 256*2**20;
  if(plan.native)return 300*2**20;
  return (plan.family==='studio-mesh'?10:plan.family==='audio'||plan.family==='studio-vision'?8:4)*GiB;

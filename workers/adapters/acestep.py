@@ -1,4 +1,4 @@
-"""Optional pinned ACE-Step 1.5 instrumental pipeline, using preinstalled assets."""
+"""Offline ACE-Step 1.5 Turbo song generation with optional sung lyrics."""
 from importlib.metadata import version
 from pathlib import Path
 import os
@@ -15,7 +15,7 @@ def components(root):
 def run(job, send):
     from acestep.handler import AceStepHandler
     from acestep.inference import GenerationParams, GenerationConfig, generate_music
-    from acestep.model_downloader import _check_code_mismatch
+    from acestep.model_downloader import _check_code_mismatch, _sync_model_code_files
 
     if version("ace-step") != "1.5.0":
         raise ValueError("Install the pinned ACE-Step 1.5 environment")
@@ -23,9 +23,23 @@ def run(job, send):
     missing = components(root)
     if missing:
         raise ValueError("Missing local checkpoint components: " + ", ".join(missing))
-    if _check_code_mismatch(TRANSFORMER, root):
-        raise ValueError("Checkpoint code differs from the pinned runtime. Reinstall matching components.")
-    os.environ["ACESTEP_CHECKPOINTS_DIR"] = str(root)
+    # Upstream pairs its newer runtime code with the original weights at load time.
+    # Use a per-job view so that the downloaded publisher files keep their verified hashes.
+    local = Path(job["outputDir"]) / "checkpoints"
+    transformer = local / TRANSFORMER
+    transformer.mkdir(parents=True)
+    for name in (ENCODER, "vae"):
+        (local / name).symlink_to(root / name, target_is_directory=True)
+    for file in (root / TRANSFORMER).iterdir():
+        if file.is_file() and file.suffix != ".py":
+            (transformer / file.name).symlink_to(file)
+    _sync_model_code_files(TRANSFORMER, local)
+    if _check_code_mismatch(TRANSFORMER, local):
+        raise RuntimeError("Could not prepare the pinned ACE-Step model implementation.")
+    os.environ["ACESTEP_CHECKPOINTS_DIR"] = str(local)
+    # ACE-Step writes progress estimates relative to its project root. The
+    # default cwd can be inside the signed app bundle.
+    os.environ["ACESTEP_PROJECT_ROOT"] = os.environ.get("XDG_CACHE_HOME") or str(local.parent)
     class LocalHandler(AceStepHandler):
         def _ensure_models_present(self, **kwargs):
             # The parent implementation automatically downloads missing components.
@@ -38,12 +52,13 @@ def run(job, send):
     duration = float(opts.get("duration_s", 30))
     handler = LocalHandler()
     send("phase", phase="Loading ACE-Step")
-    message, ready = handler.initialize_service(str(root.parent), TRANSFORMER, device="mps", use_mlx_dit=True)
+    message, ready = handler.initialize_service(str(local.parent), TRANSFORMER, device="mps", use_mlx_dit=True)
     if not ready:
         raise RuntimeError(message)
-    lyrics = opts.get("lyrics", "[instrumental]")
+    raw_lyrics = opts.get("lyrics", "[instrumental]")
+    lyrics = raw_lyrics if isinstance(raw_lyrics, str) and raw_lyrics.strip() else "[instrumental]"
     params = GenerationParams(caption=job["prompt"], lyrics=lyrics, duration=duration, seed=seed,
-                              instrumental=lyrics == "[instrumental]", thinking=False)
+                              instrumental=lyrics.strip().lower() == "[instrumental]", thinking=False)
     config = GenerationConfig(batch_size=1, seeds=[seed], use_random_seed=False, audio_format="wav")
     send("phase", phase="Generating music")
     result = generate_music(handler, None, params, config, save_dir=job["outputDir"])

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import {existsSync,readFileSync,statSync,lstatSync,readdirSync,mkdirSync,mkdtempSync,rmSync,symlinkSync} from 'node:fs';
+import {constants,existsSync,readFileSync,statSync,lstatSync,readdirSync,mkdirSync,mkdtempSync,rmSync,symlinkSync} from 'node:fs';
+import {copyFile} from 'node:fs/promises';
 import {createInterface} from 'node:readline';
 import {Fault,Store,digest} from '../storage';
 import {type ExtraModel,resourceDir,processIdentity} from './inventory';
@@ -7,9 +8,12 @@ import {type Publisher,publishers,verifyPublisher} from './acquire';
 import {defaultModelDirectory} from './catalog-fit';
 import {launch,type RuntimeContext} from './execute';
 import type {Task} from '../contracts';
+import {command} from '../core/scheduler';
 
 export type StudioTool={id:string;name:string;input:string;repos?:string[];family?:string;worker?:string;draw?:string;output:string;extension:string;budgetGiB?:number};
 export const studioTools=():StudioTool[]=>JSON.parse(readFileSync(path.join(resourceDir(),'recipes/studio-tools.json'),'utf8'));
+export type DrawPackageFile={name:string;bytes:number;sha256:string};
+export const drawPackages=():Record<string,DrawPackageFile[]>=>JSON.parse(readFileSync(path.join(resourceDir(),'recipes/draw-packages.json'),'utf8'));
 export const studioLibrary=(store:Store)=>store.setting('studio-library',defaultModelDirectory());
 export const componentDir=(library:string,p:Publisher)=>path.join(library,p.repo.replaceAll('/','--')+'-'+p.revision.slice(0,12));
 export function drawLocation(store:Store,library:string){
@@ -27,7 +31,7 @@ export function studioStatus(store:Store,tool:StudioTool,library=studioLibrary(s
  const env=tool.family?path.join(library,'.workbench-envs',tool.family):null;
  const runtimeReady=env?existsSync(path.join(env,'bin/python'))&&existsSync(path.join(env,'.workbench-ready')):existsSync(draw.bin);
  const weightsReady=tool.draw?existsSync(path.join(draw.dir,tool.draw))&&existsSync(path.join(draw.dir,'.workbench-'+tool.id+'-ready')):!missing.length;
- return {id:tool.id,name:tool.name,input:tool.input,family:tool.family,library,bytes:tool.draw?Math.round((tool.budgetGiB??0)*2**30):bytes,
+ return {id:tool.id,name:tool.name,input:tool.input,family:tool.family,library,bytes:tool.draw?drawPackages()[tool.id].reduce((sum,f)=>sum+f.bytes,0):bytes,
    runtimeReady,weightsReady,ready:runtimeReady&&weightsReady,missing,repos,
    gates:parts.filter(p=>p.gated).map(p=>'https://huggingface.co/'+p.repo),
    licenses:parts.map(p=>({repo:p.repo,license:p.license})),draw:!!tool.draw};
@@ -38,7 +42,7 @@ export function studioModels(store:Store):ExtraModel[]{
    const library=store.setting('task-library:studio:'+tool.id,'');
    const s=studioStatus(store,tool,library,entries);
    return {id:'studio:'+tool.id,name:tool.name,runtime:'Studio tools',format:tool.extension,family:tool.family??'Draw Things',
-     providerKey:tool.id,bytes:s.bytes,path:library,fingerprint:digest(JSON.stringify([tool.id,...s.repos.map(r=>entries[r].revision),tool.draw])),
+     providerKey:tool.id,bytes:s.bytes,workingBytes:tool.budgetGiB?tool.budgetGiB*2**30:undefined,path:library,fingerprint:digest(JSON.stringify([tool.id,...s.repos.map(r=>entries[r].revision),tool.draw])),
      instances:[],operations:['studio.tool'],available:!!library&&s.ready,context:null,reason:s.ready?undefined:'Set up this tool in Media → Studio tools.'};
  });
 }
@@ -50,7 +54,10 @@ export function validateStudio(t:Task){
    for(const key of ['width','height']){
      if(t.options[key]!==undefined)t.options[key]=Math.max(64,Math.min(2048,Math.round(Number(t.options[key])/64)*64));
    }
-   if(tool.id==='wan'&&t.options.frames!==undefined)t.options.frames=1+4*Math.min(30,Math.max(1,Math.round((Number(t.options.frames)-1)/4)));
+   if(tool.extension==='mp4'&&t.options.frames!==undefined){
+     const stride=tool.id==='ltx'?8:4;
+     t.options.frames=1+stride*Math.min(120/stride,Math.max(1,Math.round((Number(t.options.frames)-1)/stride)));
+   }
  }
  if(tool.input==='prompt-image'?count>1:['source','prompt'].includes(tool.input)?count!==0:count!==1)
    throw new Fault('INPUT_REQUIRED','Choose the required input for '+tool.name+'.');
@@ -90,12 +97,32 @@ export async function runStudio(store:Store,t:Task,ctx:RuntimeContext,source?:st
    ctx.phase(tool.name);
    if(tool.draw){
      const draw=drawLocation(store,library);
-     const args=['generate','--offline','--no-download-missing','--models-dir',draw.dir,'--model',tool.draw,'--prompt',t.prompt,'--output',out,
+     let modelDir=draw.dir;
+     if(tool.id==='ltx'){
+       // Draw Things can rewrite a checkpoint as a SQLite index plus external tensors.
+       // Render against same-volume clones so Setup can keep verifying the publisher files.
+       modelDir=path.join(temp,'models');mkdirSync(modelDir);
+       ctx.phase('Preparing LTX video and audio components');
+       for(const file of drawPackages()[tool.id]){
+         ctx.signal.throwIfAborted();
+         await copyFile(path.join(draw.dir,file.name),path.join(modelDir,file.name),constants.COPYFILE_FICLONE);
+       }
+       ctx.phase(tool.name);
+     }
+     const args=['generate','--offline','--no-download-missing','--models-dir',modelDir,'--model',tool.draw,'--prompt',t.prompt,'--output',out,
        '--width',String(t.options.width??512),'--height',String(t.options.height??512),'--steps',String(t.options.steps??(tool.id==='wan'?20:8))];
      if(t.options.seed!==undefined)args.push('--seed',String(t.options.seed));
-     if(tool.id==='wan')args.push('--frames',String(t.options.frames??17));
+     if(tool.extension==='mp4')args.push('--frames',String(t.options.frames??17));
+     if(tool.id==='ltx')args.push('--cfg','1');
      if(input)args.push('--image',input,'--crop');
      await supervise(draw.bin,args,temp,env,ctx);
+     if(tool.id==='ltx'){
+       ctx.phase('Checking the video soundtrack');
+       const info=await command('/usr/bin/afinfo',[out],{signal:ctx.signal}).catch(()=>null);
+       ctx.signal.throwIfAborted();
+       if(!info||!/^audio bytes:\s*[1-9]\d*/m.test(info.stdout))
+         throw new Fault('OUTPUT_INVALID','Draw Things returned a video without a readable soundtrack.');
+     }
    }else{
      for(const p of parts)await verifyPublisher(componentDir(library,p),p);
      const dirs=parts.map(p=>componentDir(library,p)),python=path.join(library,'.workbench-envs',tool.family!,'bin/python');

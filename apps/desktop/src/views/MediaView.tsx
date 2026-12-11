@@ -62,11 +62,12 @@ const SIZE_PRESETS: { label: string; w: string; h: string }[] = [
 
 export function MediaView({ initialTool,initialBinding }: { initialTool?: string; initialBinding?:string }): React.JSX.Element {
   const firstTab: MediaTab = initialTool?.startsWith('studio:') ? 'studio'
-    : initialTool?.includes('stable-audio-') ? 'audio-gen'
+    : initialTool?.includes('stable-audio-') || initialTool === 'audio.acestep-1.5' ? 'audio-gen'
     : initialTool?.includes('whisper') ? 'transcribe'
     : initialTool?.includes('qwen2-audio') ? 'audio-understand'
     : initialTool?.startsWith('audio.') ? 'speak' : 'image-gen';
   const [tab, setTab] = useState<MediaTab>(firstTab);
+  const [finishAsset, setFinishAsset] = useState<{ tool: string; asset: string } | null>(null);
   const binding = tab === firstTab ? initialBinding : undefined;
   const [assets, setAssets] = useState<AssetRec[] | null>(null);
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
@@ -144,7 +145,8 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
           )}
           {tab === 'audio-gen' && <AudioGen initialBinding={binding} onDone={load} recipes={recipes} />}
           {tab === 'studio' && (
-            <StudioTools onDone={load} assets={assets} onUploaded={load} initialTool={initialTool} />
+            <StudioTools key={finishAsset?.asset} onDone={load} assets={assets} onUploaded={load}
+              initialTool={finishAsset?.tool ?? initialTool} initialAsset={finishAsset?.asset} />
           )}
           <ErrorNote error={error} />
         </div>
@@ -196,7 +198,7 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
             <ul className="wb-list">
               {filteredAssets.map((a) => (
                 <li key={a.id}>
-                  <MediaThumb asset={a} />
+                  <MediaThumb asset={a} onFinish={tool => { setFinishAsset({ tool, asset: a.id }); setTab('studio'); }} />
                 </li>
               ))}
             </ul>
@@ -207,7 +209,7 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
   );
 }
 
-function MediaThumb({ asset }: { asset: AssetRec }): React.JSX.Element {
+function MediaThumb({ asset, onFinish }: { asset: AssetRec; onFinish: (tool: string) => void }): React.JSX.Element {
   return (
     <div className="wb-card wb-stack-sm" style={{ padding: 11 }}>
       <div className="wb-row-between" style={{ gap: 6 }}>
@@ -227,6 +229,12 @@ function MediaThumb({ asset }: { asset: AssetRec }): React.JSX.Element {
         </span>
       </div>
       <MediaOutput assetId={asset.id} name={asset.name} mime={asset.mime} compact />
+      {['image/png','image/jpeg'].includes(asset.mime) && (
+        <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onFinish('studio:upscale')}>Upscale 4×</button>
+      )}
+      {asset.mime.startsWith('audio/') && (
+        <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs" onClick={() => onFinish('studio:denoise')}>Clean up speech</button>
+      )}
       <ResultMeta result={asset.manifest} />
     </div>
   );
@@ -1306,6 +1314,8 @@ function AudioGen({
   const [prompt, setPrompt] = useState('');
   const [duration, setDuration] = useState('30');
   const [recipe, setRecipe] = useState(initialBinding??'');
+  const [lyrics, setLyrics] = useState('');
+  const isAce = recipe === 'audio.acestep-1.5';
   const { job, track } = useMediaJob('generate-audio', onDone);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1322,7 +1332,10 @@ function AudioGen({
         '/jobs',
         task(kind, prompt.trim(), {
           model: recipe || undefined,
-          options: { duration: Number(duration) },
+          options: {
+            duration: Number(duration),
+            ...(isAce && lyrics.trim() ? { lyrics: lyrics.trim() } : {}),
+          },
         }),
       );
       track(created.id);
@@ -1344,7 +1357,7 @@ function AudioGen({
           role="radio"
           aria-checked={kind === 'audio.music'}
           className={`wb-seg-btn${kind === 'audio.music' ? ' active' : ''}`}
-          onClick={() => setKind('audio.music')}
+          onClick={() => { if (kind !== 'audio.music') setRecipe(''); setKind('audio.music'); }}
         >
           <MusicNotes size={14} />
           <span>Music</span>
@@ -1354,7 +1367,7 @@ function AudioGen({
           role="radio"
           aria-checked={kind === 'audio.sfx'}
           className={`wb-seg-btn${kind === 'audio.sfx' ? ' active' : ''}`}
-          onClick={() => setKind('audio.sfx')}
+          onClick={() => { if (kind !== 'audio.sfx') setRecipe(''); setKind('audio.sfx'); }}
         >
           <Waveform size={14} />
           <span>Sound effect</span>
@@ -1376,6 +1389,21 @@ function AudioGen({
           }
         />
       </div>
+
+      {isAce && kind === 'audio.music' && (
+        <div className="wb-field">
+          <label className="wb-label" htmlFor="wb-ag-lyrics">Lyrics (optional)</label>
+          <textarea
+            id="wb-ag-lyrics"
+            maxLength={4096}
+            className="wb-textarea"
+            rows={3}
+            value={lyrics}
+            onChange={(e) => setLyrics(e.target.value)}
+            placeholder="Leave empty for instrumental, or type custom vocals…"
+          />
+        </div>
+      )}
 
       <div className="wb-grid-2">
         <div className="wb-field">

@@ -32,11 +32,15 @@ const opts={
  evaluation:z.object({models:z.array(z.string().min(1)).min(1).max(8),expected:z.string().min(1).optional(),cases:z.array(z.object({prompt:z.string().min(1).max(12000),expected:z.string().min(1).max(4096),source:z.string().min(1).max(300)}).strict()).min(1).max(32).optional()}),
  'image.generate':imageOptions,
  'image.edit':imageOptions,'audio.transcribe':z.object({language:z.string().max(12).optional()}),'audio.synthesize':z.object({voice:z.string().min(1).max(60).optional()}),
- 'audio.understand':z.object({}),'audio.music':z.object({duration:z.number().min(1).max(90).optional()}),'audio.sfx':z.object({duration:z.number().min(1).max(30).optional()}),
+ 'audio.understand':z.object({}),'audio.music':z.object({duration:z.number().min(1).max(90).optional(),lyrics:z.string().max(4096).optional()}),'audio.sfx':z.object({duration:z.number().min(1).max(30).optional()}),
  'studio.tool':z.object({sourceId:z.string().min(1).optional(),x:z.number().nonnegative().optional(),y:z.number().nonnegative().optional(),width:z.number().int().positive().max(2048).optional(),height:z.number().int().positive().max(2048).optional(),steps:z.number().int().min(1).max(60).optional(),seed:z.number().int().nonnegative().max(2**32-1).optional(),frames:z.number().int().positive().max(121).optional()})
 };
 export function validate(raw:unknown){
  const t=Task.parse(raw);if(t.operation==='evaluation'&&!t.options.expected&&!t.options.cases)throw new Fault('INVALID_DATASET','Supply a known answer or a labeled dataset.');if(t.operation==='decision')Decision.parse(t.options);else if(t.operation==='workflow')checkWorkflow(t.options,t.assets.length);else opts[t.operation].strict().parse(t.options);
+ if(t.operation==='audio.music'&&typeof t.options.lyrics==='string'&&t.options.lyrics.trim()){
+   if(t.model&&t.model!=='audio.acestep-1.5')throw new Fault('UNSUPPORTED_INPUT','Select ACE-Step 1.5 Turbo to sing supplied lyrics.');
+   t.model='audio.acestep-1.5';
+ }
  if(t.operation==='studio.tool')validateStudio(t);
  if(t.operation==='image.edit'&&!t.assets.length)throw new Fault('INPUT_REQUIRED','Select at least one image to edit.');
  if(['vision','audio.understand'].includes(t.operation)&&t.assets.length!==1)throw new Fault('INPUT_REQUIRED','Select one source asset for this operation.');
@@ -123,7 +127,7 @@ export class Jobs{
   const caption=j.operation.startsWith('image.')&&t.operation==='chat';
   const context=caption?'prompt writer':m.name;
   this.store.change(j.id,'queued',(this.scheduler.paused?'Queue paused':'Waiting for a runtime slot')+' · '+context);
-  return this.scheduler.run(j.id,m.id,()=>stageEstimate(m.bytes,Math.min(m.context||8192,Buffer.byteLength(t.prompt)+2048),t.operation.startsWith('image'),cold()),signal,async lease=>{
+  return this.scheduler.run(j.id,m.id,()=>m.workingBytes??stageEstimate(m.bytes,Math.min(m.context||8192,Buffer.byteLength(t.prompt)+2048),t.operation.startsWith('image'),cold()),signal,async lease=>{
    let pending='',last=0;const flush=()=>{if(pending){this.store.append(j.id,pending);pending='';last=Date.now()}};
    const ctx:RuntimeContext={signal,lease,phase:s=>{
     if(signal.aborted)return;

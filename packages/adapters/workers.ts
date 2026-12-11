@@ -38,7 +38,7 @@ export async function invokeWorker(m:ExtraModel,operation:string,prompt:string,m
   ctx.lease.owned(await processIdentity(await child.pid));ctx.signal.throwIfAborted();
   const op=operation==='candidate'?'decision.score':operation==='chat'?'text.generate':['audio.music','audio.sfx'].includes(operation)?'audio.generate':operation;
   const hello=await send('hello');if(hello.protocol!==1||!hello.operations.includes(op))throw Error('Incompatible worker handshake.');
-  const params={operation:op,modelPath:m.path,prompt,messages,assets,outputDir:tmp,options:{...options,num_steps:options.steps,duration_s:options.duration,lyrics:'[instrumental]',recipe:m.recipe,variant:m.recipe?.includes('sfx')?'stable-audio-sfx':m.recipe?.includes('acestep')?'acestep':m.recipe?.includes('minimax')?'minimax-music3':m.recipe}};
+  const params={operation:op,modelPath:m.path,prompt,messages,assets,outputDir:tmp,options:{...options,num_steps:options.steps,duration_s:options.duration,lyrics:(typeof options.lyrics==='string'&&options.lyrics.trim()?options.lyrics:'[instrumental]'),recipe:m.recipe,variant:m.recipe?.includes('sfx')?'stable-audio-sfx':m.recipe?.includes('acestep')?'acestep':m.recipe?.includes('minimax')?'minimax-music3':m.recipe}};
   const prepared=await send('prepare',{...params,componentCheck:validationOnly});if(!prepared.ready)throw new Fault('PIPELINE_INCOMPLETE','Missing local pipeline components or runtime: '+JSON.stringify(prepared).slice(0,900));
   if(validationOnly)return prepared;
   const data=await send('execute',params);ctx.signal.throwIfAborted();

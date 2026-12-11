@@ -1,10 +1,8 @@
-import path from 'node:path';
-import {readFileSync} from 'node:fs';
 import {publishers,type Publisher} from './acquire';
 import {catalogFit,directChatModels} from './catalog-fit';
 import {catalog,operationFor} from './workers';
-import {workerFamily,resourceDir} from './inventory';
-import {studioTools} from './studio';
+import {workerFamily} from './inventory';
+import {studioTools,drawPackages} from './studio';
 import {drawManifest} from './draw-things';
 import {GiB,memoryBudget,type MemoryPolicy,type Snapshot} from '../core/scheduler';
 
@@ -18,18 +16,21 @@ const recipeNames:Record<string,string>={
  'audio.kokoro-82m':'Read text aloud with Kokoro','audio.qwen3-tts-customvoice':'Generate speech with Qwen3-TTS',
  'audio.whisper-large-v3-turbo':'Transcribe speech with Whisper','audio.qwen2-audio-7b':'Ask questions about a recording',
  'audio.stable-audio-sfx':'Make sound effects','audio.stable-audio-music':'Generate music',
+ 'audio.acestep-1.5':'Make a song with vocals using ACE-Step 1.5 Turbo',
 };
 const nativeTerms:Record<string,Terms>={
  flux3:{name:'FLUX Kommunity License',url:'https://huggingface.co/black-forest-labs/flux-3-image-klein',gated:true},
  krea:{name:'Krea 2 Community License',url:'https://huggingface.co/krea/Krea-2-Turbo',gated:true},
  wan:{name:'Wan 2.2 · Apache 2.0',url:'https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B',gated:false},
+ ltx:{name:'LTX-2 Community License',url:'https://huggingface.co/Lightricks/LTX-2.3',gated:false},
 };
 const otherPublishers:Record<string,string>={
+ 'xinntao/Real-ESRGAN':'https://github.com/xinntao/Real-ESRGAN','Rikorose/DeepFilterNet':'https://github.com/Rikorose/DeepFilterNet',
  'facebookresearch/demucs':'https://github.com/facebookresearch/demucs','spotify/basic-pitch':'https://github.com/spotify/basic-pitch','danielgatis/rembg-u2netp':'https://github.com/danielgatis/rembg',
 };
 export function taskPlans(host:Pick<Snapshot,'total'|'available'>,policy:MemoryPolicy):TaskPlan[]{
  const entries=publishers(),budgetBytes=memoryBudget(host.total,policy),data:TaskPlan[]=[];
- const native=JSON.parse(readFileSync(path.join(resourceDir(),'recipes/draw-packages.json'),'utf8')) as Record<string,NativeFile[]>;
+ const native=drawPackages();
  function add(spec:Pick<TaskPlan,'id'|'kind'|'name'|'group'|'runtime'|'parts'> & Partial<TaskPlan>){
    const bytes=spec.native?.reduce((s,f)=>s+f.bytes,0)??spec.parts.reduce((s,p)=>s+p.bytes,0);
    const ramBytes=spec.ramBytes??Math.max(...spec.parts.map(p=>catalogFit(p,host,policy).estimatedBytes??Infinity),bytes*1.25);
@@ -43,13 +44,13 @@ export function taskPlans(host:Pick<Snapshot,'total'|'available'>,policy:MemoryP
  for(const [id,name] of Object.entries(recipeNames)){
    const r=recipes.find(r=>r.id===id);if(!r)throw Error('Missing curated recipe '+id);
    const family=id==='audio.kokoro-82m'?'kokoro':workerFamily(operationFor(r),id);
-   add({id,kind:'recipe',name,group:family==='image'?'Image and video':'Audio',runtime:family==='image'?'MFLUX':'MLX Audio',family,parts:[entries[r.source.weights!]],recipes:recipes.filter(s=>s.source.weights===r.source.weights).map(s=>s.id)});
+   add({id,kind:'recipe',name,group:family==='image'?'Image and video':'Audio',runtime:family==='image'?'MFLUX':family==='acestep'?'ACE-Step (MLX)':'MLX Audio',family,parts:[entries[r.source.weights!]],recipes:recipes.filter(s=>s.source.weights===r.source.weights).map(s=>s.id)});
  }
  add({id:'draw:flux3',kind:'draw',name:'Create and edit images with FLUX.3 Klein',group:'Image and video',runtime:'Draw Things',parts:[],native:drawManifest().files,licenses:[nativeTerms.flux3],ramBytes:16*GiB});
  for(const t of studioTools()){
    const group=t.id==='mesh'?'3D':t.input==='audio'?'Audio':['document','source'].includes(t.input)?'Documents and search':'Image and video';
    add({id:'studio:'+t.id,kind:'studio',name:t.name,group,family:t.family,runtime:t.draw?'Draw Things':t.family!.replace('studio-','')+' worker',parts:(t.repos??[]).map(k=>entries[k]),
-     ...(t.draw?{native:native[t.id],licenses:[nativeTerms[t.id]],ramBytes:t.budgetGiB!*GiB}:{}),
+     ...(t.draw?{native:native[t.id],licenses:[nativeTerms[t.id]]}:{}),...(t.budgetGiB?{ramBytes:t.budgetGiB*GiB}:{}),
      ...(t.id==='mesh'?{ramBytes:10*GiB}:{}),...(t.id==='search'?{ramBytes:4*GiB}:{})});
  }
  return data;
