@@ -5,7 +5,7 @@ mod capture;
 use std::{io::{BufRead, BufReader}, process::{Child, Command, Stdio}, sync::Mutex, time::{Duration, Instant}};
 use tauri::Manager;
 use std::os::fd::AsRawFd;
-extern "C" { fn wb_power_listen(input:i32); fn wb_power_stop(); }
+extern "C" { fn wb_set_dock_icon(); fn wb_power_listen(input:i32); fn wb_power_stop(); }
 #[derive(serde::Serialize,serde::Deserialize,Clone)]
 struct Connection { endpoint: String, token: String }
 struct Service { connection: Connection, process: Mutex<Child> }
@@ -45,7 +45,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![bootstrap, open_publisher, blender::open_blender_reference, export::save_output, credential::configure_lm_token,capture::start_capture,capture::stop_capture])
         .build(tauri::generate_context!()).expect("Could not open Local AI Workbench");
-    app.run(|handle,event| if let tauri::RunEvent::Exit = event {
+    app.run(|handle,event| if let tauri::RunEvent::Ready = event {
+        // AppKit dispatches Ready on the main thread after native initialization.
+        unsafe { wb_set_dock_icon(); }
+    } else if let tauri::RunEvent::Exit = event {
         unsafe {wb_power_stop();}
         capture::clean(handle);
         if let Some(service) = handle.try_state::<Service>() {
