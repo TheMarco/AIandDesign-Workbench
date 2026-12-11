@@ -187,6 +187,7 @@ const VIEW_META: Record<View, { title: string; subtitle: string }> = {
 
 function AppShell(): React.JSX.Element {
   const [view, setView] = useState<StudioScreen>('workbench');
+  const [openTaskSetup, setOpenTaskSetup] = useState(false);
   const [openedTask,setOpenedTask]=useState<{id:string;binding?:string;vision?:boolean}>();
   const [guideOpen, setGuideOpen] = useState(false);
   const [showSetup,setShowSetup]=useState(()=>localStorage.getItem('wb-setup-dismissed')!=='yes');
@@ -211,6 +212,7 @@ function AppShell(): React.JSX.Element {
   const activeView: View = guideOpen ? 'guide' : view;
 
   const navigate = useCallback((next: View, topic?: string) => {
+    setOpenTaskSetup(next === 'models' && topic === 'setup');
     setGuideOpen(next === 'guide');
     if (next === 'guide' && topic) setGuideTopic(topic);
     if (next !== 'guide') setView(next);
@@ -388,14 +390,14 @@ function AppShell(): React.JSX.Element {
               hidden={guideOpen}
               style={guideOpen ? undefined : { display: 'flex', flexDirection: 'column', flex: 1 }}
             >
-              {view === 'workbench' && showSetup && !guideOpen && <SetupPanel onScreen={navigate} onTopic={id=>navigate('guide',id)}
+              {view === 'workbench' && showSetup && !guideOpen && <SetupPanel onTaskSetup={()=>navigate('models','setup')} onScreen={navigate} onTopic={id=>navigate('guide',id)}
                 onDismiss={()=>{localStorage.setItem('wb-setup-dismissed','yes');setShowSetup(false)}}/>}
               {view === 'workbench' && <WorkbenchView initialVision={openedTask?.vision} initialBinding={openedTask?.id.startsWith('gguf:')?openedTask.binding:undefined} onJobsChanged={refreshStatus} />}
               {view === 'runs' && <RunsView waitingIds={status?.waitingIds} />}
               {view === 'decisions' && <DecisionsView initialBinding={openedTask?.id.includes('decision-4b')?openedTask.binding:undefined}/>}
               {view === 'media' && <MediaView initialTool={openedTask?.id} initialBinding={openedTask?.binding}/>}
               {view === 'workflows' && <WorkflowsView />}
-              {view === 'models' && <ModelsView onReady={openTask}/>}
+              {view === 'models' && <ModelsView startInSetup={openTaskSetup} onReady={openTask}/>}
               {view === 'knowledge' && <KnowledgeView />}
               {view === 'evaluations' && <EvaluationsView />}
               {view === 'connections' && <ConnectionsView onChanged={refreshStatus} />}

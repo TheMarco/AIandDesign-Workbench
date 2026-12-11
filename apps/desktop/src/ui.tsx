@@ -1,3 +1,4 @@
+import workbenchMark from './assets/workbench-mark.png';
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { Marked } from 'marked';
 import {
@@ -125,17 +126,7 @@ export function useToast() {
 // ---- Brand Mark (matches native macOS app icon dual-wave geometry) ----
 export function BrandMark({ size = 24 }: { size?: number }): React.JSX.Element {
   return (
-    <span className="wb-mark" style={{ width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 32 32" width={size} height={size} fill="none">
-        <rect width="32" height="32" rx="8" fill="currentColor" fillOpacity="0.14" />
-        <path
-          d="M6.5 13.5c3-4 7-4 9.5 0s6.5 4 9.5 0M6.5 19.5c3-4 7-4 9.5 0s6.5 4 9.5 0"
-          stroke="currentColor"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-      </svg>
-    </span>
+    <img className="wb-mark" src={workbenchMark} width={size} height={size} alt="" aria-hidden="true" />
   );
 }
 

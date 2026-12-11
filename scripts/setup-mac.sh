@@ -235,7 +235,7 @@ do_install() {
   codesign --force --deep --sign - "$staged"
   codesign --verify --deep --strict "$staged"
   if [ -e "$DEST_APP" ]; then
-    backup="$staging/previous.app"
+    backup="$staging/previous.app.backup"
     mv "$DEST_APP" "$backup"
     if ! mv "$staged" "$DEST_APP"; then
       mv "$backup" "$DEST_APP"
@@ -245,6 +245,11 @@ do_install() {
   else
     mv "$staged" "$DEST_APP"
     rmdir "$staging"
+  fi
+  # Register the installed copy after moving it to its permanent location.
+  local registrar="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+  if [ -x "$registrar" ]; then
+    "$registrar" -f "$DEST_APP" || warn "Launch Services could not register the app. Open the path below."
   fi
   info "Installed. To open the app, run:"
   printf 'open "%s"\n' "$DEST_APP"

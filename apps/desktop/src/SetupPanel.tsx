@@ -28,10 +28,12 @@ function ReadyBadge({ ready, readyText = 'Ready', notText = 'Not yet' }: { ready
 export function SetupPanel({
   onScreen,
   onTopic,
+  onTaskSetup,
   onDismiss,
 }: {
   onScreen: (screen: StudioScreen) => void;
   onTopic: (id: string) => void;
+  onTaskSetup: () => void;
   onDismiss: () => void;
 }): React.JSX.Element {
   const [info, setInfo] = useState<SetupInfo | null>(null);
@@ -145,7 +147,7 @@ export function SetupPanel({
           </div>
         </div>
       )}
-      <button className="wb-btn wb-btn-primary" onClick={() => onScreen('models')}>Choose a task and install its models</button>
+      <button className="wb-btn wb-btn-primary" onClick={onTaskSetup}>Choose a task and install its models</button>
       <ol className="wb-setup-paths" style={{ margin: '12px 0 0', paddingLeft: 20 }}>
         <li>
           <strong>Speak a sentence.</strong> Built-in macOS voices, no download.{' '}

@@ -586,7 +586,9 @@ function CatalogSection({ refreshInventory,onTask }: { onTask:(id:string)=>void;
   );
 }
 
-export function ModelsView({onReady}:{onReady:(id:string,binding?:string,vision?:boolean)=>void}): React.JSX.Element {
+export function ModelsView({onReady,startInSetup=false}:{startInSetup?:boolean;onReady:(id:string,binding?:string,vision?:boolean)=>void}): React.JSX.Element {
+  const sections = ['Catalog', 'Set up a task', 'Installed models', 'Verify offline library'] as const;
+  const [section, setSection] = useState<typeof sections[number]>(startInSetup ? 'Set up a task' : 'Catalog');
   const [setupChoice,setSetupChoice]=useState('');
   const [models, setModels] = useState<Model[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -642,12 +644,21 @@ export function ModelsView({onReady}:{onReady:(id:string,binding?:string,vision?
 
   return (
     <section className="wb-stack-lg" aria-label="Models">
-      <TaskSetup key={setupChoice} initialChoice={setupChoice} onReady={onReady}/>
-      <div className="wb-row"><button type="button" className="wb-btn wb-btn-secondary wb-btn-sm" onClick={() => {
-        const catalog = document.getElementById('wb-model-catalog');
-        catalog?.focus();
-        catalog?.scrollIntoView({ block: 'start' });
-      }}><Package size={16} /> Browse model catalog and downloads</button></div>
+      <nav className="wb-row" aria-label="Model sections">
+        {sections.map(label => (
+          <button key={label} type="button" aria-pressed={section === label}
+            className={`wb-btn wb-btn-sm ${section === label ? 'wb-btn-primary' : 'wb-btn-secondary'}`}
+            onClick={() => setSection(label)}>{label}</button>
+        ))}
+      </nav>
+      {section === 'Catalog' && <CatalogSection refreshInventory={() => void inspect()} onTask={id => {
+        setSetupChoice(id);
+        setSection('Set up a task');
+        document.getElementById('wb-main')?.scrollTo(0, 0);
+      }} />}
+      {(section === 'Set up a task' || section === 'Verify offline library') &&
+        <TaskSetup key={setupChoice} initialChoice={setupChoice} verifyOnly={section === 'Verify offline library'} onReady={onReady} />}
+      {section === 'Installed models' && <>
       <div className="wb-kpi-grid">
         <div className="wb-kpi">
           <div className="wb-kpi-label">Discovered models</div>
@@ -878,7 +889,7 @@ export function ModelsView({onReady}:{onReady:(id:string,binding?:string,vision?
         )}
       </div>
 
-      <CatalogSection onTask={id=>{setSetupChoice(id);document.getElementById('task-setup-title')?.scrollIntoView({block:'start'});}} refreshInventory={() => void inspect()} />
+      </>}
     </section>
   );
 }

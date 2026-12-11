@@ -21,7 +21,7 @@ A **model** is the set of learned weights on disk. A **runtime** is the program 
 
 ### Which tasks need LM Studio?
 
-Use this map when deciding what to open. **Models → Operations** and **Connections → Recipes** show what the current installation can actually run. The Mac examples here come from the M3 Max installation on December 10, 2026.
+Use this map when deciding what to open. **Models → Installed models** and **Connections → Recipes** show what the current installation can actually run. The Mac examples here come from the M3 Max installation on December 10, 2026.
 
 | What you want to do | Where to start | What runs it |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ Official references cover the [local server](https://lmstudio.ai/docs/developer/
 
 Use this when Auto chooses a different model than you expected, a long conversation fails, or the Codex model picker is empty.
 
-1. Open **Models → Refresh inventory**. Find the model by **Runtime**, **Format** and **Operations**. Expand its name. **Context** is the model's advertised capacity. Under **Instances**, **ctx** is the context actually allocated for a loaded instance. A long prompt, attachments, tool descriptions and the reply all need room.
+1. Open **Models → Installed models → Refresh inventory**. Find the model by **Runtime**, **Format** and **Operations**. Expand its name. **Context** is the model's advertised capacity. Under **Instances**, **ctx** is the context actually allocated for a loaded instance. A long prompt, attachments, tool descriptions and the reply all need room.
 2. In **Workbench**, enter the actual task and choose **Preview route**. Auto considers session continuity, an eligible preferred model, local comparison results, resident models and cold-load size. A route reason saying quality has not been evaluated means Workbench has no measurement for this choice.
 3. Use **Pin model** for one task. Use **Evaluations → Routing evidence → Use for chat** for a preference based on comparisons. **Settings → Default model** accepts the exact ID from Models. Leave it empty to allow automatic routing without a configured default.
 4. If a session exceeds the window, begin a new chat with a short summary and the next question, or load a model with a larger context in LM Studio. With its CLI, use **lms load MODEL_KEY --context-length 16384**, replacing **MODEL_KEY** with the key from **lms ls**. Refresh Workbench and check the loaded **ctx**. Larger contexts reserve more memory.
@@ -423,7 +423,7 @@ Use **structured** when you want a text model to interpret the evidence and sele
 
 ### Check an offline library before travel
 
-1. Open **Models → Set up a task → Verify offline library**. Select the folder that holds the installed task files. A removable drive appears under its mounted name.
+1. Open **Models → Verify offline library**. Select the folder that holds the installed task files. A removable drive appears under its mounted name.
 2. Select the tasks you will need. For transcription, supply a short recording. For document processing, choose a sample page. Semantic search uses an indexed folder from Knowledge. Group tasks by input type when several need a file.
 3. Start verification. Workbench reads pinned components and checks the installed runtime and bindings. Large weights can take time to hash. After the files pass, a small inference job appears in **Runs**. The Qwen4 vision check uses a bundled two-color image.
 4. A passing row identifies the tested model. A missing shard, mismatched checksum, disconnected drive or missing input appears beside the affected task. Reconnect the library or rerun the task installer as indicated, then verify again. The verification itself works offline.
@@ -453,7 +453,7 @@ In **Workbench → Vision**, attach a PNG or JPEG and select the direct Qwen4 ll
 
 **I want to stop one job.** Open **Runs** and click **Stop** on its row. **Stop all** in the top bar also pauses new work. Click **Resume** when you are ready for queued work to start. A shared engine can take time to acknowledge cancellation.
 
-**My model or recipe is missing.** Check that the folder where you saved the model is available. Open **Connections → Inspect runtimes**, then **Models → Refresh inventory**. Check that the recipe supports the operation you selected. For an LM Studio model, start its local server. Draw Things image generation can run independently. New model downloads are a separate action under **Models → Catalog**.
+**My model or recipe is missing.** Check that the folder where you saved the model is available. Open **Connections → Inspect runtimes**, then **Models → Installed models → Refresh inventory**. Check that the recipe supports the operation you selected. For an LM Studio model, start its local server. Draw Things image generation can run independently. New model downloads are a separate action under **Models → Catalog**.
 
 **My chat is too long.** Start a **New chat** with a short summary and the next question, or use **Model & routing** to choose an eligible model with a larger loaded context.
 
@@ -480,14 +480,14 @@ Press **Command+K** to jump to a screen. For recovery, see [Back up, restore and
 | What you see | What to inspect | How to recover |
 | --- | --- | --- |
 | Local coordinator is up, LM Studio disconnected | LM Studio's local Developer server and **Settings → LM Studio port** | Match the port and inspect runtimes. For a 401, configure the local Keychain token. Direct models, media workers and the guide are independent of that server. |
-| A model is installed but a task has no route | **Models → Operations**, the selected variant, the volume, and any pin | Clear the pin or select a model supporting that operation. For audio or image engines inspect the recipe's reason in Connections. Refresh inventory after reconnecting a drive. |
+| A model is installed but a task has no route | **Models → Installed models**, the selected variant, the volume, and any pin | Clear the pin or select a model supporting that operation. For audio or image engines inspect the recipe's reason in Connections. Refresh inventory after reconnecting a drive. |
 | Codex picker is empty, or launch rejects its context | Actual loaded instance under **Models → Instances** | Load a local LM Studio text model with **ctx ≥ 16384**. Refresh inventory, reopen Connections and select it again. |
 | The model returns an empty reply on an image | Input format, model capability, and available reply budget | Use a PNG or JPEG below 8 MiB in Vision. Try another vision binding. General chat and image generation use different operations. |
 | Queued, waiting for memory, or admission paused | Look at **Active**, **Queued**, **Pressure**, and **Resume** in the top bar | Let the active stage or direct Codex session finish. Free memory if pressure is high. If admission was paused, click **Resume**. **Settings → Headroom (GiB)** reserves space for macOS. |
 | The microphone produces an empty draft | Check microphone access in macOS and the input device | Hold the control through a short audible phrase, then release. Silence can yield zero segments. Try a saved recording in Transcribe to distinguish capture from model setup. |
 | A write or submission was interrupted | Look for the original job in **Runs**, and for a Code task inspect its worktree and receipts | If the composer offers **Retry with same key**, retry the unchanged submission there. Inspect existing edits before requesting new work. For a fresh media run, reselect its source asset and recipe in Media. |
 
-Open **Settings → Storage and privacy → Show local diagnostics** for runtime and scheduler details. **Connections → Inspect runtimes** rechecks live bindings. **Models → Refresh inventory** updates their listing.
+Open **Settings → Storage and privacy → Show local diagnostics** for runtime and scheduler details. **Connections → Inspect runtimes** rechecks live bindings. **Models → Installed models → Refresh inventory** updates their listing.
 
 [Open Settings](#screen-settings) · [Open Connections](#screen-connections) · [Open Runs](#screen-runs)
 

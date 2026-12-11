@@ -224,7 +224,7 @@ export function BenchmarkNotebook({ active }: { active: boolean }): React.JSX.El
   const picked = list.flatMap((r,i) => selected.includes(r.stageId) ? [i] : []);
 
   return (
-    <section className="wb-surface wb-stack" aria-label="Performance notebook">
+    <section className="wb-surface wb-stack" id="wb-performance-notebook" tabIndex={-1} aria-label="Performance notebook">
       <div className="wb-section-head">
         <div>
           <h2 className="wb-section-title">

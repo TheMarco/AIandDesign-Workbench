@@ -50,7 +50,7 @@ interface SetupResponse {
 
 const selectedKey = 'wb-task-setup-selected';
 
-export function TaskSetup({ onReady,initialChoice }: { initialChoice?:string;onReady: (id: string, binding?: string,vision?:boolean) => void }) {
+export function TaskSetup({ onReady,initialChoice,verifyOnly=false }: { verifyOnly?:boolean;initialChoice?:string;onReady: (id: string, binding?: string,vision?:boolean) => void }) {
   const [data, setData] = useState<SetupResponse | null>(null);
   const [choice, setChoice] = useState(() => initialChoice || sessionStorage.getItem(selectedKey) || '');
   const [accepted, setAccepted] = useState(false);
@@ -105,6 +105,11 @@ export function TaskSetup({ onReady,initialChoice }: { initialChoice?:string;onR
     }}>{name}</a>;
   }
   const downloading = current?.phase.startsWith('Downloading') && current.total > 0;
+  if (verifyOnly) return <div className="wb-stack">
+    <ErrorNote error={error || null} />
+    {data ? <OfflineLibrary initialTask={selected?.id} tasks={data.tasks} /> :
+      <button type="button" className="wb-btn" onClick={() => void act(load)}>{error ? 'Retry' : 'Loading tasks…'}</button>}
+  </div>;
   return <section className="wb-surface wb-stack" aria-labelledby="task-setup-title">
     <h2 id="task-setup-title" style={{margin:0}}>Set up a task</h2>
     <ErrorNote error={error || null}/>
@@ -152,7 +157,6 @@ export function TaskSetup({ onReady,initialChoice }: { initialChoice?:string;onR
             {working ? 'Starting…' : current ? 'Retry setup' : 'Install task'}</button>}
         {!selected.fits && <span className="wb-hint">Choose a smaller task for this Mac.</span>}
       </div>
-      <OfflineLibrary initialTask={selected.id} tasks={data.tasks.map(t => ({ id: t.id, name: t.name }))} />
     </>}
   </section>;
 }

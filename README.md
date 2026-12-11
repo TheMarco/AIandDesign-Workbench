@@ -94,7 +94,7 @@ To update a clean Git checkout, quit Workbench, run `git pull --ff-only` in the 
 
 ## Common questions
 
-**Check your offline kit.** In **Models → Set up a task → Verify offline library**, choose the library folder and the tasks you plan to use. Workbench checks the pinned files, reports missing or changed components, and submits a small local run. Tasks such as transcription take a sample file. For direct image chat, choose **Chat with images using Qwen4-35B-A3B**. Setup installs the three Q4_K_M shards, matching vision projector and Apple Silicon llama.cpp runtime. The weights take about 33.5 GB. Review the memory estimate for your Mac before downloading.
+**Check your offline kit.** In **Models → Verify offline library**, choose the library folder and the tasks you plan to use. Workbench checks the pinned files, reports missing or changed components, and submits a small local run. Tasks such as transcription take a sample file. For direct image chat, choose **Chat with images using Qwen4-35B-A3B**. Setup installs the three Q4_K_M shards, matching vision projector and Apple Silicon llama.cpp runtime. The weights take about 33.5 GB. Review the memory estimate for your Mac before downloading.
 
 **See what ran.** Open a job in **Runs** for its stage, actual model, settings and memory history. **Evaluations → Performance notebook** compares recorded stages and exports selected samples as CSV, JSON or Markdown. **Connections → llama.cpp runtime profiles** saves a context size, cache format, batch size and sampling settings for the next launch. [Walk through these tasks in the guide](docs/user-guide.md#check-an-offline-library-before-travel)
 

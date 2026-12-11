@@ -336,6 +336,10 @@ export function ConnectionsView({ onChanged }: { onChanged: () => void }): React
 
   return (
     <section className="wb-stack-lg" aria-label="Connections">
+      <div className="wb-row">
+        <button type="button" className="wb-btn wb-btn-secondary wb-btn-sm"
+          onClick={() => document.getElementById('wb-runtime-profiles')?.focus()}>llama.cpp runtime profiles</button>
+      </div>
       <div className="wb-surface wb-row-between">
         <div className="wb-row" style={{ gap: 10 }}>
           <span className="wb-badge ok">

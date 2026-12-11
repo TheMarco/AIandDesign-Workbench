@@ -140,6 +140,10 @@ export function EvaluationsView(): React.JSX.Element {
 
   return (
     <div className="wb-stack-lg">
+      <div className="wb-row">
+        <button type="button" className="wb-btn wb-btn-secondary wb-btn-sm"
+          onClick={() => document.getElementById('wb-performance-notebook')?.focus()}>Performance notebook</button>
+      </div>
       <div className="wb-split-wide">
         <section className="wb-surface wb-stack" aria-label="Run a comparison">
           <div className="wb-section-head">

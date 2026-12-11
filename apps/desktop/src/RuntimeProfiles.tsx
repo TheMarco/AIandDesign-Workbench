@@ -291,7 +291,7 @@ export function RuntimeProfiles({ models, onChanged }: { models: Model[] | null;
   const selectedName = modelId && selection[modelId] ? profiles.find((p) => p.id === selection[modelId])?.name : null;
 
   return (
-    <div className="wb-surface wb-stack" aria-label="llama.cpp runtime profiles">
+    <div className="wb-surface wb-stack" id="wb-runtime-profiles" tabIndex={-1} aria-label="llama.cpp runtime profiles">
       <div className="wb-section-head">
         <div>
           <h2 className="wb-section-title">
