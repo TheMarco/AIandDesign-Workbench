@@ -1577,12 +1577,26 @@ button.wb-btn-reset {
 /* ============================================================================
    Workbench Studio View (Sessions Rail + Thread + Docked Composer)
    ============================================================================ */
+.wb-chat-layout {
+  height: 100dvh;
+}
+
+.wb-chat-layout .wb-main,
+.wb-chat-layout .wb-view-content {
+  min-height: 0;
+}
+
+.wb-chat-layout .wb-main {
+  padding-bottom: 14px;
+}
+
 .wb-studio {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 20px;
   flex: 1;
-  min-height: calc(100dvh - 150px);
+  min-height: 0;
   align-items: stretch;
 }
 
@@ -1597,9 +1611,6 @@ button.wb-btn-reset {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm), var(--inner-hl);
-  max-height: calc(100dvh - 146px);
-  position: sticky;
-  top: 66px;
   overflow: hidden;
 }
 
@@ -1671,9 +1682,10 @@ button.wb-btn-reset {
 }
 
 .wb-workspace-pane {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) fit-content(52%);
   min-width: 0;
+  min-height: 0;
   gap: 16px;
 }
 
@@ -1697,12 +1709,19 @@ button.wb-btn-reset {
   text-overflow: ellipsis;
 }
 
+.wb-thread-viewport {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+
 .wb-thread-stage {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  min-height: 280px;
+  min-height: 100%;
+  padding: 2px;
 }
 
 /* Welcome Empty Canvas */
@@ -1877,9 +1896,9 @@ button.wb-btn-reset {
 
 /* Docked Studio Composer */
 .wb-composer {
-  position: sticky;
-  bottom: 14px;
-  z-index: var(--z-sticky);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
@@ -1894,6 +1913,13 @@ button.wb-btn-reset {
 .wb-composer:focus-within {
   border-color: var(--accent-border);
   box-shadow: var(--shadow-md), 0 0 0 3px var(--accent-soft);
+}
+
+.wb-composer-settings {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  overflow-y: auto;
 }
 
 .wb-composer-top {
@@ -1914,7 +1940,7 @@ button.wb-btn-reset {
   line-height: 1.55;
   resize: vertical;
   min-height: 64px;
-  max-height: 260px;
+  max-height: min(260px, 22dvh);
   padding: 2px 2px;
 }
 
@@ -1928,6 +1954,7 @@ button.wb-btn-reset {
 
 .wb-composer-bar {
   display: flex;
+  flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -2828,22 +2855,29 @@ dialog.wb-palette {
   .wb-status {
     padding: 7px 14px;
   }
-  .wb-studio {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .wb-sessions-pane {
-    position: static;
-    max-height: 240px;
-  }
-  .wb-composer {
-    position: static;
-  }
+  .wb-studio { grid-template-columns: 175px minmax(0, 1fr); gap: 12px; }
   .wb-starter-grid,
   .wb-grid-2,
   .wb-grid-3,
   .wb-grid-4 {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+@media (max-width: 680px) {
+  .wb-studio:not(.sessions-collapsed) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 23%) minmax(0, 1fr);
+  }
+}
+
+@media (max-height: 680px) {
+  .wb-chat-layout .wb-main { padding-top: 10px; padding-bottom: 8px; }
+  .wb-chat-layout .wb-page-heading { margin-bottom: 8px; }
+  .wb-workspace-pane { gap: 8px; }
+  .wb-composer { padding: 8px 12px; gap: 6px; }
+  .wb-composer-textarea { min-height: 40px; height: 44px; }
+  .wb-composer-bar { padding-top: 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -12,7 +12,7 @@ For chat, follow [Connect LM Studio for chat](#connect-lm-studio-for-chat) if yo
 
 1. Open **Workbench**. Choose **New chat**, set **Operation** to **Chat**, and leave **Profile** on **Auto**.
 2. In **Task**, enter **Turn these notes into a packing checklist: ceramic cup, tissue paper, shipping label.** Expand **Model & routing** and click **Preview route**. Read the selected model and the reason.
-3. Click **Submit**. Read **Latest run**, then ask **Add a step for checking the address** in the same session. Both messages should contribute to the revised checklist.
+3. Click **Send**. Read **Latest run**, then ask **Add a step for checking the address** in the same session. Both messages should contribute to the revised checklist.
 4. Open **Runs** to find the finished job later. **Workbench → Sessions** reopens the conversation. If the preview found no model, follow [Connect LM Studio for chat](#connect-lm-studio-for-chat) or [Run text models without LM Studio](#run-text-models-without-lm-studio).
 
 A **model** is the set of learned weights on disk. A **runtime** is the program that executes those weights. A **loaded instance** occupies memory and can answer requests. Workbench chooses a compatible instance or starts a supported worker, puts your task in a queue, and saves the result. For a picture or audio clip, the saved file is called an **asset**. A run records how it was produced.
@@ -49,7 +49,7 @@ Install LM Studio and launch it once. It includes **lms**, the local command-lin
 2. In LM Studio, load the text model you want to try. If you prefer Terminal, **lms ls** lists downloaded models, **lms load** lets you pick one, and **lms ps** lists loaded instances. Workbench can also load an eligible installed variant for ordinary chat.
 3. If LM Studio requires authentication, use **LM Studio → Developer → Server Settings → Manage Tokens** to create a local API token with the permissions for the operations you need. In the desktop Workbench, open **Connections → LM Studio token → Configure Keychain token** and enter it in the native prompt.
 4. Click **Connections → Inspect runtimes**, then open **Models**. Find the row with runtime **LM Studio**, state **Available** and operation **chat**. Click its name to see the exact ID, path, context and instances. **Available (0 loaded)** means the weights were discovered on disk.
-5. Open **Workbench → New chat → Chat**. Enter **Reply with one word for the color of a clear daytime sky.** Under **Model & routing → Pin model**, select that variant. Click **Preview route**, then **Submit**. Check the model in **Runs** beside the completed answer.
+5. Open **Workbench → New chat → Chat**. Enter **Reply with one word for the color of a clear daytime sky.** Under **Model & routing → Pin model**, select that variant. Click **Preview route**, then **Send**. Check the model in **Runs** beside the completed answer.
 
 **Troubleshooting.** If no LM Studio rows appear, check the Developer server, port, authentication and that the local lms CLI can list the downloaded model. Workbench compares the local listener and the CLI's on-device inventory. If you see multiple quantizations, match the model ID and the selected variant in LM Studio. If chat works but Vision is unavailable, inspect the row for the **vision** operation.
 
@@ -204,7 +204,7 @@ In **Media → Create image**, describe what someone would see in a photograph. 
 **You’ll need** a product image. **You’ll get** a factual description and three caption options you can copy into a listing.
 
 1. In **Workbench**, click **New chat**. Set **Operation** to **Vision**. Under **Image asset**, select **FLUX 3 edit.png** from the cup exercise or click **Upload image**.
-2. Enter the prompt below in **Task**, leave **Profile** on **Auto**, and click **Submit**. The vision model receives the picture and the question together.
+2. Enter the prompt below in **Task**, leave **Profile** on **Auto**, and click **Send**. The vision model receives the picture and the question together.
 
 > Describe the cup’s visible color, finish, and background in one sentence. Then write three product captions of ten words or fewer. Use only details you can see.
 
@@ -214,7 +214,7 @@ In **Media → Create image**, describe what someone would see in a photograph. 
 #### Have a conversation
 
 1. Open **Workbench** in the sidebar. Leave **Operation** on **Chat** and **Profile** on **Auto**. Enter a request in **Task**, such as **Turn these notes into a checklist: pack the cup, print the label, and book a pickup.**
-2. Click **Submit** or press **Command+Return** in the Task box. The reply appears in **Latest run**. Ask a follow-up in the same session, or choose **New chat** for a fresh conversation.
+2. Press **Enter** or click **Send**. Use **Shift+Enter** for a new line. The conversation follows the reply as it arrives. Scroll up to read an earlier turn, then return to the bottom to follow the reply again. Ask a follow-up in the same session, or choose **New chat** for a fresh conversation.
 3. Reopen a conversation under **Sessions**. On a completed turn, **Branch** starts another conversation from that point. **Read aloud** plays a finished chat or vision reply.
 
 To see why a model will be used, enter the task, expand **Model & routing**, and click **Preview route**. **Pin model** lets you choose an installed model that supports the operation.
@@ -298,7 +298,7 @@ Play each result in Media and export the WAV if you want to compare the clips ou
 #### Get a reviewable patch for a failing test
 
 1. Add a Git repository under **Knowledge**. If the project has a test command, you can approve its exact executable and arguments under **Project checks**. Approved commands run project code under your Mac user account.
-2. In **Workbench**, choose **Code** under **Operation** and select the repository under **Workspace source**. Describe one failing behavior in **Task** and click **Submit**. For a project with an addition test, try this request.
+2. In **Workbench**, choose **Code** under **Operation** and select the repository under **Workspace source**. Describe one failing behavior in **Task** and click **Send**. For a project with an addition test, try this request.
 
 > The addition test for add(2, 3) expects 5. Read the test and the implementation, fix the calculation, and leave the test intact.
 

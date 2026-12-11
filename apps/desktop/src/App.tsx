@@ -336,7 +336,7 @@ function AppShell(): React.JSX.Element {
         </div>
       </aside>
 
-      <div className="wb-body">
+      <div className={view === 'workbench' && !guideOpen ? 'wb-body wb-chat-layout' : 'wb-body'}>
         <StatusBar
           status={status}
           error={statusError}
@@ -387,12 +387,17 @@ function AppShell(): React.JSX.Element {
             )}
 
             <div
+              className="wb-view-content"
               hidden={guideOpen}
               style={guideOpen ? undefined : { display: 'flex', flexDirection: 'column', flex: 1 }}
             >
-              {view === 'workbench' && showSetup && !guideOpen && <SetupPanel onTaskSetup={()=>navigate('models','setup')} onScreen={navigate} onTopic={id=>navigate('guide',id)}
-                onDismiss={()=>{localStorage.setItem('wb-setup-dismissed','yes');setShowSetup(false)}}/>}
-              {view === 'workbench' && <WorkbenchView initialVision={openedTask?.vision} initialBinding={openedTask?.id.startsWith('gguf:')?openedTask.binding:undefined} onJobsChanged={refreshStatus} />}
+              {view === 'workbench' && <WorkbenchView
+                initialVision={openedTask?.vision}
+                initialBinding={openedTask?.id.startsWith('gguf:') ? openedTask.binding : undefined}
+                onJobsChanged={refreshStatus}
+                setupPanel={showSetup && <SetupPanel onTaskSetup={()=>navigate('models','setup')} onScreen={navigate} onTopic={id=>navigate('guide',id)}
+                  onDismiss={()=>{localStorage.setItem('wb-setup-dismissed','yes');setShowSetup(false)}}/>}
+              />}
               {view === 'runs' && <RunsView waitingIds={status?.waitingIds} />}
               {view === 'decisions' && <DecisionsView initialBinding={openedTask?.id.includes('decision-4b')?openedTask.binding:undefined}/>}
               {view === 'media' && <MediaView initialTool={openedTask?.id} initialBinding={openedTask?.binding}/>}
