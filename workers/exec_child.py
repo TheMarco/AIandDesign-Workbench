@@ -25,20 +25,22 @@ def main():
     with open(job_path, "r", encoding="utf-8") as fh:
         job = json.load(fh)
 
-    def send(kind, **kw):
-        obj = {"id": job.get("id", ""), "type": kind}
-        obj.update(kw)
-        with open(prog_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(obj) + "\n")
+    # The parent tails complete lines. Flush each frame without reopening
+    # the file for every generated token.
+    with open(prog_path, "a", encoding="utf-8", buffering=1) as progress:
+        def send(kind, **kw):
+            obj = {"id": job.get("id", ""), "type": kind}
+            obj.update(kw)
+            progress.write(json.dumps(obj) + "\n")
 
-    try:
-        from adapters import run_job
-        data = run_job(job, send)
-        send("result", data=data)
-    except Exception as exc:  # noqa: BLE001 - must surface as error frame
-        send("error", message="%s: %s" % (type(exc).__name__, exc),
-             data={"traceback": traceback.format_exc(limit=8)})
-        sys.exit(3)
+        try:
+            from adapters import run_job
+            data = run_job(job, send)
+            send("result", data=data)
+        except Exception as exc:  # noqa: BLE001 - must surface as error frame
+            send("error", message="%s: %s" % (type(exc).__name__, exc),
+                 data={"traceback": traceback.format_exc(limit=8)})
+            sys.exit(3)
 
 
 if __name__ == "__main__":

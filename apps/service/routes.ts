@@ -46,6 +46,7 @@ export function routes(app:FastifyInstance,store:Store){
  });
  app.post(base+'/settings',async r=>{const cfg=Settings.parse(r.body);
    if(!Object.hasOwn(r.body as object,'maxOutputTokens'))cfg.maxOutputTokens=inv.settings().maxOutputTokens;
+   if(!Object.hasOwn(r.body as object,'autoMtp'))cfg.autoMtp=inv.settings().autoMtp;
    if(cfg.modelRoots.some(v=>!path.isAbsolute(v)||v===path.parse(v).root||v===os.homedir()))throw new Fault('INVALID_ROOT','Choose specific, absolute model directories.');if(scheduler.active)throw new Fault('SERVICE_BUSY','Finish the active inference before changing runtime settings.',409);
    store.set('config',cfg);await inv.refreshAfterChange();return cfg});
  app.post(base+'/scheduler/pause',r=>{scheduler.setPaused(z.object({paused:z.boolean()}).strict().parse(r.body).paused);return {paused:scheduler.paused}});

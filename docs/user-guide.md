@@ -82,6 +82,10 @@ Use the thumbs to rate an answer for that category. Click again to clear a ratin
 
 Reasoning uses the same budget as the visible answer. If a model runs out before answering, use **Edit**, raise the limit and send the message again. The prompt, prior turns and images also use context. Workbench accounts for these when fitting a reply, using a conservative estimate when a token count is unavailable. Automatic loads can grow to the model’s reported window within the memory budget. A selected llama.cpp profile or an already loaded LM Studio instance keeps its own context size. A large window can increase memory use and loading time.
 
+**Speed up generation.** In **Settings → Engine & memory budget**, **Use multi-token prediction (MTP) when supported** is on by default. When loading a model, Workbench checks for MTP weights and runtime support. It can request MTP for automatic llama.cpp loads and unambiguous local LM Studio models. It keeps your chosen model, context and reply limit. Already loaded models and custom llama.cpp profiles keep their settings. Direct MLX uses its standard decoder.
+
+Check **Speculative Decoding** in the run’s effective options for an MTP request or a fallback. A request alone does not confirm how many predictions the runtime accepted. Speed depends on the model and prompt. To compare, use the same pinned model and prompt, change the setting, and reload the model between runs. Compare time to first token and generation speed separately. Workbench can reuse a larger warm llama.cpp window for shorter requests.
+
 **Shared models.** A model you loaded in LM Studio is externally owned. Stopping a Workbench request can take time while the shared stream finishes. Use LM Studio's model controls when you want to unload your own instance. For Codex, verify the actual loaded context before you select **Run via Codex**.
 
 [Open Models](#screen-models) · [Open Workbench](#screen-workbench)

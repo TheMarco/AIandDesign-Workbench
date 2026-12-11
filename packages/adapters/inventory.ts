@@ -17,7 +17,7 @@ import {ggufContext,mlxContext} from './model-context';
 import {resolveRuntimeProfile} from './runtime-profiles';
 export const Settings=z.object({
  lmPort:z.number().int().min(1).max(65535),modelRoots:z.array(z.string().max(8192)).max(32),
- defaultModel:z.string().max(512),maxOutputTokens:OutputTokens.default(DEFAULT_OUTPUT_TOKENS),
+ defaultModel:z.string().max(512),maxOutputTokens:OutputTokens.default(DEFAULT_OUTPUT_TOKENS),autoMtp:z.boolean().default(true),
  managedFraction:z.number().min(.1).max(.9),headroomGiB:z.number().min(1).max(64)
 }).strict();
 export type Settings=z.infer<typeof Settings>;
@@ -53,7 +53,7 @@ export async function localFetch(port:number,route:string,init:RequestInit={},to
  if(!res.ok){const diagnostic=(await res.text()).slice(0,600);throw new Fault(res.status===401?'AUTH_REQUIRED':'RUNTIME_ERROR',res.status===401?'LM Studio requires a valid local API token.':('Runtime HTTP '+res.status+' '+diagnostic),502)}
  return res;
 }
-export type ExtraModel=Model&{identity?:string,variant?:string,loadKey?:string,recipe?:string,python?:string,binary?:string,workingBytes?:number,projector?:string,projectorCandidate?:boolean,launchProfile?:ReturnType<typeof resolveRuntimeProfile>};
+export type ExtraModel=Model&{identity?:string,variant?:string,loadKey?:string,studioArtifact?:string,recipe?:string,python?:string,binary?:string,workingBytes?:number,projector?:string,projectorCandidate?:boolean,launchProfile?:ReturnType<typeof resolveRuntimeProfile>};
 function directModels(store:Store,roots:string[],managed:Record<string,string>={}):ExtraModel[]{
  const pairs=Object.values(publishers()).flatMap(p=>p.visionPair?[p.visionPair.model]:[]);
  const out:ExtraModel[]=[];const fallback=llamaBinary();let bin=fallback;const seen=new Set<string>();let scanned=0;
@@ -115,9 +115,14 @@ export class Inventory{
    const all=[...directModels(this.store,this.settings().modelRoots,this.store.setting('task-llama-servers',{})),...nativeMedia(),...optionalMedia(this.store),...drawModels(this.store),...studioModels(this.store).filter(m=>m.available),...this.store.setting<ExtraModel[]>('installed-recipes',[]).map(m=>({...m,available:existsSync(m.path)&&existsSync(m.python??workerPython(m.operations[0],m.recipe))}))];const cli=lms();this.connected=false;this.identity='';
   try{
     if(!cli)throw Error('LM Studio CLI missing. Install it or add a local GGUF folder.');
-    const id=await listener(this.port);if(!this.token()&&this.store.setting('keychain-enabled',false))await this.reloadCredential();const [rest,localRes]=await Promise.all([localFetch(this.port,'/api/v1/models',{signal:AbortSignal.timeout(4000)},this.token()).then(r=>r.json()),command(cli,['ls','--json'],{timeout:10000,maxBuffer:8*2**20})]);
+    const id=await listener(this.port);if(!this.token()&&this.store.setting('keychain-enabled',false))await this.reloadCredential();
+    const [rest,localRes,variantRows]=await Promise.all([
+      localFetch(this.port,'/api/v1/models',{signal:AbortSignal.timeout(4000)},this.token()).then(r=>r.json()),
+      command(cli,['ls','--json'],{timeout:10000,maxBuffer:8*2**20}),
+      command(cli,['ls','--variants','--json'],{timeout:10000,maxBuffer:8*2**20})
+    ]);
     const locals=JSON.parse(localRes.stdout) as any[];
-    const variantRows=await command(cli,['ls','--variants','--json'],{timeout:10000,maxBuffer:8*2**20});const variants=JSON.parse(variantRows.stdout) as any[];
+    const variants=JSON.parse(variantRows.stdout) as any[];
     const plist='/Applications/LM Studio.app/Contents/Info.plist';
     const hostVersion=existsSync(plist)?digest(readFileSync(plist)):id;
     const backends=path.join(home,'.cache/lm-studio/extensions/backends');
@@ -132,7 +137,12 @@ export class Inventory{
         const loaded=selected?(m.loaded_instances||[]):[];
         const kind=m.type==='decision'?['native']:m.type==='embedding'?['embedding']:['chat','decision',...(m.capabilities?.vision?['vision']:[])];
         const finger=digest(JSON.stringify([v.indexedModelIdentifier,exact,v.sizeBytes,v.quantization,m.architecture,m.format,hostVersion,engines,os.release(),loaded.map((v:any)=>[v.config?.context_length,v.config?.flash_attention,v.engine])]));
-        all.push({id:'lm:'+exact,name:m.display_name+(choices.length>1?' · '+(v.quantization?.name||exact):''),family:m.key,runtime:'LM Studio',path:v.indexedModelIdentifier||v.path||'',format:v.format||m.format,providerKey:exact,loadKey:choices.length===1?m.key:v.indexedModelIdentifier,fingerprint:finger,bytes:v.sizeBytes||m.size_bytes||0,operations:kind,instances:loaded.map((i:any)=>({id:i.id,context:i.config?.context_length||null,owner:'external'})),context:m.max_context_length||null,available:located,reason:located?undefined:'Local artifact and device could not be verified.',identity:id});
+        // The CLI can fuzzy-match keys and see remote devices. Only consider
+        // exact, unambiguous local artifacts for load-time CLI options.
+        const unique=located&&choices.length===1&&locals.filter(row=>row.modelKey===m.key).length===1;
+        const studioArtifact=unique&&!m.key.startsWith('-')&&kind.includes('chat')
+          ? (group?.variants?.length?v.indexedModelIdentifier?.split('@').slice(1).join('@'):v.path):undefined;
+        all.push({id:'lm:'+exact,name:m.display_name+(choices.length>1?' · '+(v.quantization?.name||exact):''),family:m.key,runtime:'LM Studio',path:v.indexedModelIdentifier||v.path||'',format:v.format||m.format,providerKey:exact,loadKey:choices.length===1?m.key:v.indexedModelIdentifier,studioArtifact,fingerprint:finger,bytes:v.sizeBytes||m.size_bytes||0,operations:kind,instances:loaded.map((i:any)=>({id:i.id,context:i.config?.context_length||null,owner:'external'})),context:m.max_context_length||null,available:located,reason:located?undefined:'Local artifact and device could not be verified.',identity:id});
       }
     }
     this.connected=true;this.identity=id;this.diagnostic='Local LM Studio process and on-disk CLI inventory verified.';

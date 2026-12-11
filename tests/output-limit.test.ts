@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {estimateChatInput, outputForContext} from '../packages/adapters/execute';
 import {Settings, type ExtraModel} from '../packages/adapters/inventory';
-import {ggufContext, mlxContext} from '../packages/adapters/model-context';
+import {ggufContext, ggufMtp, mlxContext} from '../packages/adapters/model-context';
 import {chatContextSize} from '../packages/contracts/output-limit';
 import {GiB, Scheduler, stageEstimate} from '../packages/core/scheduler';
 import {Jobs, validate} from '../packages/core/jobs';
@@ -27,6 +27,8 @@ const model: ExtraModel = {
 
 test('legacy settings and chat and vision validation allow model maximum and large custom limits', () => {
   assert.equal(Settings.parse(legacy).maxOutputTokens, 4096);
+  assert.equal(Settings.parse(legacy).autoMtp, true);
+  assert.equal(Settings.parse({...legacy,autoMtp:false}).autoMtp, false);
   for (const operation of ['chat', 'vision']) {
     const task = {operation, prompt:'Hi', idempotencyKey:'1', assets:operation === 'vision' ? [randomUUID()] : []};
     for (const maxTokens of [1, 4096, 999999, 'max']) {
@@ -83,6 +85,14 @@ test('local metadata supplies GGUF and MLX context sizes, with a fallback for in
   const file = join(dir,'test.gguf');
   writeFileSync(file,header);
   assert.equal(ggufContext(file),262144);
+  assert.equal(ggufMtp(file), false);
+  for (const [arch,layers,expected] of [['other',1,false],['llama',0,false],['llama',1,true]] as const) {
+    const next = Buffer.concat([header,str(arch+'.nextn_predict_layers'),u32(4),u32(layers)]);
+    next.writeUInt32LE(4,16);
+    writeFileSync(file,next);
+    assert.equal(ggufMtp(file),expected);
+    assert.equal(ggufContext(file),262144);
+  }
   writeFileSync(file,header.subarray(0,header.length-1));
   assert.equal(ggufContext(file),undefined);
 });

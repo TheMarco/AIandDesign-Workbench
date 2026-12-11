@@ -12,6 +12,8 @@ Use `POST /route/preview` to inspect the chosen binding and alternatives. Use `G
 
 ### Chat routing
 
+The boolean `autoMtp` in `GET /settings` defaults to true. Set it through `POST /settings` to control MTP requests on new, eligible model loads. Omitting it preserves the saved choice. Loaded models retain their current configuration.
+
 Set `profile` to `auto`, `fast`, `balanced` or `best`. An explicit `model` pins that binding. Preview returns `decision` for ranked text operations. A successful chat or vision run stores its actual decision under `result.routing`. An ambiguous prompt may be reclassified locally when sent. The decision includes the category, difficulty, mode, evidence summary, estimated memory and a shortlist of alternatives.
 
 - `GET /routing/profiles` returns per-binding capabilities and measurements. `POST /routing/profiles` takes `{"model":"ID","ratings":{"math":"strong"}}` and replaces that model’s ratings. Allowed values are `strong`, `neutral` and `weak`. Omit a category to use inference.

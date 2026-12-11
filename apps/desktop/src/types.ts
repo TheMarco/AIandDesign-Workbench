@@ -169,6 +169,7 @@ export interface KnowledgeHit {
 export interface Settings {
   lmPort: number;
   maxOutputTokens: OutputLimit;
+  autoMtp: boolean;
   modelRoots: string[];
   defaultModel: string;
   managedFraction: number;

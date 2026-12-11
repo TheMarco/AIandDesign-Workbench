@@ -242,7 +242,9 @@ export class Jobs{
     m.context=capacity;
     m.context=Math.min(capacity,Math.max(normal,this.scheduler.chatContextBudget(m.bytes,cold())));
    }
-   const window=m.context??capacity;
+   // A larger compatible Auto server can serve a shorter turn without a
+   // reload. Charge its real context against the stage memory estimate.
+   const window=this.exec.warmContext(m)??m.context??capacity;
    const tokens=m.runtime==='MLX'&&requested!=='max'?Math.min(window,chatInput+requested):window;
    return stageEstimate(m.bytes,tokens,false,cold());
   };

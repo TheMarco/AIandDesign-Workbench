@@ -497,6 +497,18 @@ export function SettingsView(): React.JSX.Element {
             </div>
 
             <div className="wb-field">
+              <label className="wb-row" style={{ cursor: 'pointer' }}>
+                <input type="checkbox" checked={settings.autoMtp}
+                  onChange={event => { setSettings({ ...settings, autoMtp: event.target.checked }); setSaved(false); }} />
+                Use multi-token prediction (MTP) when supported
+              </label>
+              <span className="wb-hint">
+                Can speed up replies on compatible models. Applies to new LM Studio loads and
+                automatic llama.cpp profiles. Loaded models keep their settings.
+              </span>
+            </div>
+
+            <div className="wb-field">
               <OutputLimitField id="wb-default-output" value={limit}
                 onChange={value => { setLimit(value); setSaved(false); }} />
               <button type="button" className="wb-btn wb-btn-secondary wb-btn-xs"

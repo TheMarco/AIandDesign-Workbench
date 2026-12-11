@@ -8,6 +8,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {createInterface} from 'node:readline';
 import {Fault} from '../storage';
 import {chatContextSize,type OutputLimit} from '../contracts/output-limit';
+import {canDraft,rejectedMtp,requestStudioDraft} from './mtp';
 import {command,GiB,type Lease} from '../core/scheduler';
 import {Inventory,listener,localFetch,llamaBinary,lms,resourceDir,workerPython,type ExtraModel,processIdentity} from './inventory';
 export type Message={role:'system'|'user'|'assistant'|'tool';content:unknown;tool_calls?:unknown;tool_call_id?:string};
@@ -15,6 +16,7 @@ export type RuntimeContext={routing?:RouteDecision;signal:AbortSignal;phase:(tex
  settings?:(options:Record<string,unknown>)=>void;timings?:(data:{promptTokensPerSecond:number|null;generationTokensPerSecond:number|null})=>void;firstToken?:()=>void};
 export type ChatResult={text:string;finish:string;tools:unknown[];usage:unknown;maxTokens?:number};
 type Owned={proc:ChildProcess;done:Promise<number|null>;pid:Promise<number>;diagnostic:()=>string};
+class ServerExited extends Error {}
 export function launch(file:string,args:string[],cwd:string,extra:Record<string,string>={}):Owned{
  const env:Record<string,string>={PATH:'/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin',HOME:process.env.HOME||'',TMPDIR:process.env.TMPDIR||'/tmp',LANG:'en_US.UTF-8',HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',DO_NOT_TRACK:'1',...extra};
  const script=process.env.WB_RESOURCES?path.join(resourceDir(),'guardian.cjs'):path.resolve('apps/service/guardian.cjs');
@@ -89,26 +91,50 @@ export async function streamChat(res:Response,ctx:RuntimeContext,textLimit=2**20
  return {text,finish,tools:calls,usage};
 }
 export class Execution{
- private warm?:{model:ExtraModel;port:number;key:string;child:Owned;timer?:NodeJS.Timeout;active:boolean};
+ private warm?:{model:ExtraModel;port:number;key:string;child:Owned;timer?:NodeJS.Timeout;active:boolean;mtp:boolean};
+ private rejectedDrafts=new Set<string>();
  constructor(private inv:Inventory){}
  ownedInstance(){const w=this.warm;return w?{binding:w.model.id,id:'workbench',instance:'workbench',owner:'workbench',state:w.active?'active':'warm',context:w.model.context,bytes:w.model.bytes,profile:w.model.launchProfile?.name,build:w.model.launchProfile?.build,fingerprint:w.model.fingerprint}:null}
  get resident(){return this.warm?.model.bytes||0}
- hasWarm(m:ExtraModel){return this.warm?.model.id===m.id&&this.warm.model.fingerprint===m.fingerprint&&this.warm.model.context===m.context}
+ warmContext(m:ExtraModel){
+  const w=this.warm?.model;
+  if(!w||w.id!==m.id||w.fingerprint!==m.fingerprint)return;
+  if(w.context===m.context||(!m.launchProfile?.id&&m.context&&w.context&&w.context>=m.context))return w.context;
+ }
+ hasWarm(m:ExtraModel){return this.warmContext(m)!==undefined}
  async releaseIdle(){const w=this.warm;if(w&&!w.active){clearTimeout(w.timer);await stop(w.child);if(this.warm===w)this.warm=undefined}}
  async shutdown(){if(this.warm){this.warm.active=false;await this.releaseIdle()}}
  private async direct(m:ExtraModel,ctx:RuntimeContext){
   if(this.warm&&this.hasWarm(m)){clearTimeout(this.warm.timer);this.warm.active=true;return this.warm}
   await this.releaseIdle();const bin=m.binary??llamaBinary();if(!bin||!existsSync(m.path))throw new Fault('MODEL_MISSING','Reconnect the model volume and install llama-server.');
+  const mtp=!m.launchProfile?.id&&this.inv.settings().autoMtp&&!this.rejectedDrafts.has(m.fingerprint)&&await canDraft(bin,m.path);
+  if(mtp){
+   ctx.phase('Loading model with MTP');
+   try{return await this.startDirect(m,ctx,bin,true)}
+   catch(e){
+    // startDirect reaps the owned server before returning a failure. No
+    // prompt has been sent. Do not retry cancellations or load timeouts.
+    ctx.signal.throwIfAborted();
+    if(!(e instanceof ServerExited))throw e;
+    this.rejectedDrafts.add(m.fingerprint);
+    ctx.phase('MTP load failed · Loading normally');
+   }
+  }
+  return this.startDirect(m,ctx,bin,false);
+ }
+ private async startDirect(m:ExtraModel,ctx:RuntimeContext,bin:string,mtp:boolean){
+  ctx.signal.throwIfAborted();
   const port=await portNumber(),key=randomBytes(32).toString('hex');
   const args=['--model',m.path,'--host','127.0.0.1','--port',String(port),'--alias','workbench','--offline','--parallel','1','--jinja',...(m.launchProfile?.id?m.launchProfile.launchArgs:['--ctx-size',String(m.context??8192)])];
+  if(mtp)args.push('--spec-type','draft-mtp');
   if(m.projector)args.push('--mmproj',m.projector);
   const child=launch(bin,args,path.dirname(bin),{LLAMA_API_KEY:key});
   child.proc.stdout!.resume();
-  const item={model:m,port,key,child,active:true,timer:undefined as NodeJS.Timeout|undefined};
+  const item={model:m,port,key,child,active:true,mtp,timer:undefined as NodeJS.Timeout|undefined};
   try{
    const pid=await child.pid,until=Date.now()+180000;ctx.lease.owned(await processIdentity(pid));
    for(;;){
-    ctx.signal.throwIfAborted();if(child.proc.exitCode!==null||!child.proc.connected)throw Error('llama-server exited. '+child.diagnostic());
+    ctx.signal.throwIfAborted();if(child.proc.exitCode!==null||!child.proc.connected)throw new ServerExited('llama-server exited. '+child.diagnostic());
     if(Date.now()>=until)throw Error('llama-server timed out while loading.');
     try{
       const listeners=await command('/usr/sbin/lsof',['-nP','-a','-p',String(pid),'-iTCP:'+port,'-sTCP:LISTEN','-Fp'],{timeout:2000});
@@ -116,14 +142,60 @@ export class Execution{
     }catch{}await wait(180);
    }
    this.warm=item;ctx.lease.resident(m.bytes);void child.done.then(()=>{if(this.warm===item)this.warm=undefined});return item;
-  }catch(e){await stop(child);throw e}
+  }catch(e){
+   // A rejected argument can terminate the server before its PID lookup.
+   const exited=child.proc.exitCode!==null||!child.proc.connected;
+   await stop(child);
+   if(exited)throw new ServerExited('llama-server exited. '+child.diagnostic());
+   throw e;
+  }
+ }
+ private async loadStudio(live:ExtraModel,context:number,ctx:RuntimeContext):Promise<string>{
+  const cli=lms();
+  if(cli&&live.studioArtifact&&live.loadKey===live.family&&this.inv.settings().autoMtp&&!this.rejectedDrafts.has(live.fingerprint)
+      &&await canDraft(cli,live.studioArtifact,live.format)){
+   ctx.signal.throwIfAborted();
+   ctx.phase('Requesting MTP from LM Studio');
+   try{
+    const id=await requestStudioDraft(cli,live.family,context,ctx.signal);
+    if(id)return id;
+    ctx.signal.throwIfAborted();
+    ctx.settings?.({speculativeDecoding:'Standard · MTP preflight unavailable'});
+    ctx.phase('MTP load could not be verified · Loading normally');
+   }catch(error){
+    if(ctx.signal.aborted&&error===ctx.signal.reason)throw error;
+    if(!rejectedMtp(error)){
+     ctx.lease.uncertain();
+     throw new Fault('OPERATION_OUTCOME_UNKNOWN','LM Studio did not confirm the MTP load. Inspect runtimes before retrying.');
+    }
+    this.rejectedDrafts.add(live.fingerprint);
+    ctx.signal.throwIfAborted();
+    const current=(await this.inv.refreshAfterChange()).find(v=>v.id===live.id&&v.available&&v.identity===live.identity);
+    if(!current||current.fingerprint!==live.fingerprint||current.instances.length){
+     ctx.lease.uncertain();
+     throw new Fault('OPERATION_OUTCOME_UNKNOWN','LM Studio changed during the MTP load. Inspect runtimes before retrying.');
+    }
+    ctx.phase('MTP unavailable · Loading normally');
+   }
+  }
+  ctx.signal.throwIfAborted();
+  try{
+   const body=JSON.stringify({model:live.loadKey||live.providerKey,context_length:context,echo_load_config:true});
+   const loaded=await (await localFetch(this.inv.port,'/api/v1/models/load',{method:'POST',body,signal:AbortSignal.timeout(240000)},this.inv.token())).json();
+   return loaded.instance_id;
+  }catch(e){if(!(e instanceof Fault))ctx.lease.uncertain();throw e}
  }
  async endpoint<T>(m:ExtraModel,ctx:RuntimeContext,use:(port:number,key:string|undefined,instance:string,context:number|null,external:boolean)=>Promise<T>,loadContext?:number){
   ctx.phase('Preparing model');
   if(m.runtime==='llama.cpp'){
    const w=await this.direct(m,ctx);const abort=()=>{if(w.child.proc.connected)w.child.proc.disconnect()};
    ctx.signal.addEventListener('abort',abort,{once:true});
-   try{ctx.signal.throwIfAborted();return await use(w.port,w.key,'workbench',w.model.context,false)}
+   try{
+    ctx.signal.throwIfAborted();
+    if(w.mtp)ctx.settings?.({speculativeDecoding:'MTP requested at load'});
+    else if(this.rejectedDrafts.has(m.fingerprint))ctx.settings?.({speculativeDecoding:'Standard after MTP fallback'});
+    return await use(w.port,w.key,'workbench',w.model.context,false)
+   }
    finally{ctx.signal.removeEventListener('abort',abort);w.active=false;if(ctx.signal.aborted)await stop(w.child);else w.timer=setTimeout(()=>this.releaseIdle().catch(()=>{}),600000).unref()}
   }
   if(m.runtime!=='LM Studio')throw Error('This runtime has no HTTP inference endpoint.');
@@ -133,17 +205,17 @@ export class Execution{
   let instance=live.instances[0];ctx.signal.throwIfAborted();
   if(!instance){
    ctx.lease.external(identity);
-   let loaded:any;
-   try{loaded=await (await localFetch(this.inv.port,'/api/v1/models/load',{method:'POST',body:JSON.stringify({model:live.loadKey||live.providerKey,context_length:Math.min(loadContext??chatContextSize(live),live.context??Infinity),echo_load_config:true}),signal:AbortSignal.timeout(240000)},this.inv.token())).json()}
-   catch(e){if(!(e instanceof Fault))ctx.lease.uncertain();throw e}
-   const after=(await this.inv.refresh()).find(v=>v.id===m.id&&v.identity===identity);
-   const actual=after?.instances.find(i=>i.id===loaded.instance_id);
+   const id=await this.loadStudio(live,Math.min(loadContext??chatContextSize(live),live.context??Infinity),ctx);
+   const after=(await this.inv.refreshAfterChange()).find(v=>v.id===m.id&&v.identity===identity&&v.available);
+   const actual=after?.instances.find(i=>i.id===id);
    if(!actual){ctx.lease.uncertain();throw new Fault('OPERATION_OUTCOME_UNKNOWN','Loaded instance could not be reconciled against live inventory.')}
    instance=actual;ctx.lease.resident(m.bytes);
   }
   const ps=JSON.parse((await command(lms()!,['ps','--json'],{timeout:8000})).stdout) as any[];
   if(!ps.some(p=>p.identifier===instance.id&&p.deviceIdentifier===null&&(p.modelKey===m.family||p.modelKey===m.providerKey)))throw new Fault('LOCALITY_UNVERIFIED','Loaded instance lacks matching local process evidence.');
   ctx.signal.throwIfAborted();ctx.lease.external(identity,instance.id);
+  if(/^workbench-mtp-[0-9a-f]{24}$/.test(instance.id))ctx.settings?.({speculativeDecoding:'MTP requested at load'});
+  else if(this.rejectedDrafts.has(live.fingerprint))ctx.settings?.({speculativeDecoding:'Standard after MTP fallback'});
   try{return await use(this.inv.port,this.inv.token(),instance.id,instance.context,true)}
   catch(e){if(!(e instanceof Fault)||e.code==='OPERATION_OUTCOME_UNKNOWN')ctx.lease.uncertain();throw e}
  }
