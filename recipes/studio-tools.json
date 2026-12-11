@@ -182,5 +182,29 @@
       "use_swiglu_ffn": false
     },
     "dinoRevision": "47b73eefe95e8d44ec3623f8890bd894b6ea2d6c"
+  },
+  {
+    "id": "h3",
+    "description": "Powered by MiniMax H3. Create 24 fps video with synchronized sound from text or a starting image. The community license excludes the US, UK, EU and South Korea. Install only if your use is authorized.",
+    "name": "Make a video with sound (MiniMax H3)",
+    "input": "prompt-image",
+    "draw": "minimax_h3_fl2va_i8x.ckpt",
+    "output": "video/mp4",
+    "extension": "mp4",
+    "budgetGiB": 86
+  },
+  {
+    "id": "ideogram",
+    "description": "Generate an image or edit a reference with the original BF16 model on Apple Silicon. Approve access on Hugging Face. The license covers non-commercial use and commercial use under US$1 million in annual revenue including affiliates. API or hosting use requires a separate agreement.",
+    "name": "Create or edit an image (Ideogram 4.6 Dev)",
+    "input": "prompt-image",
+    "family": "studio-ideogram",
+    "worker": "studio_ideogram.py",
+    "repos": [
+      "ideogram-ai/Ideogram-4.6-dev"
+    ],
+    "output": "image/png",
+    "extension": "png",
+    "budgetGiB": 60
   }
 ]

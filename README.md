@@ -69,7 +69,7 @@ Open **Models → Set up a task**, choose **Chat locally with a small Qwen model
 | What you can set up | Examples |
 | --- | --- |
 | Chat, code and decisions | Small standalone Qwen chat, Qwen3-Coder-Next, Decision-4B |
-| Images and video | FLUX.2 and FLUX.3 Klein, Z-Image Turbo, Krea 2 Turbo, Real-ESRGAN 4× upscaling, Wan 2.2 video and LTX-2.3 Distilled video with synchronized sound |
+| Images and video | FLUX.2 and FLUX.3 Klein, Z-Image Turbo, Krea 2 Turbo, Ideogram 4.6 Dev image generation and editing, Real-ESRGAN 4× upscaling, Wan 2.2 video, and video with synchronized sound using LTX-2.3 Distilled or MiniMax H3 |
 | Image analysis and 3D | SAM subject masks, Depth Anything depth maps, Stable Fast 3D textured GLB for Blender |
 | Documents and search | Granite Docling PDF or image to Markdown, local Qwen embeddings and reranking over a granted project |
 | Speech | Whisper and Parakeet transcription, speaker labels with pyannote, Qwen audio understanding, Kokoro and Qwen3-TTS speech |

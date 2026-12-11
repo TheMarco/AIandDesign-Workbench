@@ -23,6 +23,7 @@ const nativeTerms:Record<string,Terms>={
  krea:{name:'Krea 2 Community License',url:'https://huggingface.co/krea/Krea-2-Turbo',gated:true},
  wan:{name:'Wan 2.2 · Apache 2.0',url:'https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B',gated:false},
  ltx:{name:'LTX-2 Community License',url:'https://huggingface.co/Lightricks/LTX-2.3',gated:false},
+ h3:{name:'MiniMax H3 Community License · excludes the US, UK, EU and South Korea',url:'https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE',gated:false},
 };
 const otherPublishers:Record<string,string>={
  'xinntao/Real-ESRGAN':'https://github.com/xinntao/Real-ESRGAN','Rikorose/DeepFilterNet':'https://github.com/Rikorose/DeepFilterNet',
@@ -35,7 +36,7 @@ export function taskPlans(host:Pick<Snapshot,'total'|'available'>,policy:MemoryP
    const bytes=spec.native?.reduce((s,f)=>s+f.bytes,0)??spec.parts.reduce((s,p)=>s+p.bytes,0);
    const ramBytes=spec.ramBytes??Math.max(...spec.parts.map(p=>catalogFit(p,host,policy).estimatedBytes??Infinity),bytes*1.25);
    const licenses=spec.licenses??spec.parts.map(p=>({name:p.repo+' · '+(p.license??'publisher terms'),url:otherPublishers[p.repo]??'https://huggingface.co/'+p.repo,gated:p.gated}));
-   data.push({...spec,description:spec.parts.map(p=>p.repo).join(' + ')||spec.native?.map(f=>f.name).join(' + ')||'',bytes,ramBytes:Math.ceil(ramBytes),budgetBytes,fits:ramBytes<=budgetBytes,licenses});
+   data.push({...spec,description:spec.description??(spec.parts.map(p=>p.repo).join(' + ')||spec.native?.map(f=>f.name).join(' + ')||''),bytes,ramBytes:Math.ceil(ramBytes),budgetBytes,fits:ramBytes<=budgetBytes,licenses});
  }
  for(const [repo,name] of Object.entries(directChatModels)){
    add({id:'gguf:'+repo,kind:'gguf',name:repo.includes('Coder')?'Write and review code with Qwen3-Coder-Next':repo.includes('decision')?'Run structured decisions with Decision-4B':'Chat locally with a small Qwen model',group:'Chat and code',runtime:'llama.cpp',parts:[entries[repo]],description:name});
@@ -50,6 +51,7 @@ export function taskPlans(host:Pick<Snapshot,'total'|'available'>,policy:MemoryP
  for(const t of studioTools()){
    const group=t.id==='mesh'?'3D':t.input==='audio'?'Audio':['document','source'].includes(t.input)?'Documents and search':'Image and video';
    add({id:'studio:'+t.id,kind:'studio',name:t.name,group,family:t.family,runtime:t.draw?'Draw Things':t.family!.replace('studio-','')+' worker',parts:(t.repos??[]).map(k=>entries[k]),
+     description:t.description,
      ...(t.draw?{native:native[t.id],licenses:[nativeTerms[t.id]]}:{}),...(t.budgetGiB?{ramBytes:t.budgetGiB*GiB}:{}),
      ...(t.id==='mesh'?{ramBytes:10*GiB}:{}),...(t.id==='search'?{ramBytes:4*GiB}:{})});
  }

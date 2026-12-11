@@ -1,6 +1,7 @@
 import path from 'node:path';
 import {constants,existsSync,readFileSync,statSync,lstatSync,readdirSync,mkdirSync,mkdtempSync,rmSync,symlinkSync} from 'node:fs';
 import {copyFile} from 'node:fs/promises';
+import {randomInt} from 'node:crypto';
 import {createInterface} from 'node:readline';
 import {Fault,Store,digest} from '../storage';
 import {type ExtraModel,resourceDir,processIdentity} from './inventory';
@@ -8,9 +9,9 @@ import {type Publisher,publishers,verifyPublisher} from './acquire';
 import {defaultModelDirectory} from './catalog-fit';
 import {launch,type RuntimeContext} from './execute';
 import type {Task} from '../contracts';
-import {command} from '../core/scheduler';
+import {command,GiB} from '../core/scheduler';
 
-export type StudioTool={id:string;name:string;input:string;repos?:string[];family?:string;worker?:string;draw?:string;output:string;extension:string;budgetGiB?:number};
+export type StudioTool={id:string;name:string;description?:string;input:string;repos?:string[];family?:string;worker?:string;draw?:string;output:string;extension:string;budgetGiB?:number};
 export const studioTools=():StudioTool[]=>JSON.parse(readFileSync(path.join(resourceDir(),'recipes/studio-tools.json'),'utf8'));
 export type DrawPackageFile={name:string;bytes:number;sha256:string};
 export const drawPackages=():Record<string,DrawPackageFile[]>=>JSON.parse(readFileSync(path.join(resourceDir(),'recipes/draw-packages.json'),'utf8'));
@@ -46,6 +47,14 @@ export function studioModels(store:Store):ExtraModel[]{
      instances:[],operations:['studio.tool'],available:!!library&&s.ready,context:null,reason:s.ready?undefined:'Set up this tool in Media → Studio tools.'};
  });
 }
+export function studioWorkingBytes(task:Task, model:Pick<ExtraModel,'id'|'bytes'|'workingBytes'>){
+ if(model.id!=='studio:h3'||!model.workingBytes)return model.workingBytes;
+ // Reserve the full checkpoint set and process overhead even for the shortest clip.
+ // Latent activations grow with the number of frames and pixels being rendered.
+ const fixed=model.bytes+2*GiB;
+ const pixels=Number(task.options.width??1344)*Number(task.options.height??768)*Number(task.options.frames??124);
+ return Math.ceil(fixed+Math.max(0,model.workingBytes-fixed)*pixels/(1344*768*124));
+}
 export function validateStudio(t:Task){
  const tool=studioTools().find(x=>'studio:'+x.id===t.model);
  if(!tool)throw new Fault('MODEL_REQUIRED','Choose a Studio tool.');
@@ -54,10 +63,23 @@ export function validateStudio(t:Task){
    for(const key of ['width','height']){
      if(t.options[key]!==undefined)t.options[key]=Math.max(64,Math.min(2048,Math.round(Number(t.options[key])/64)*64));
    }
-   if(tool.extension==='mp4'&&t.options.frames!==undefined){
+   if(tool.id==='h3'){
+     const requested=Number(t.options.frames??124);
+     t.options.frames=5+17*Math.max(0,Math.round((requested-5)/17));
+     t.options.width??=1344;t.options.height??=768;t.options.steps??=50;
+   }else if(tool.extension==='mp4'&&t.options.frames!==undefined){
      const stride=tool.id==='ltx'?8:4;
      t.options.frames=1+stride*Math.min(120/stride,Math.max(1,Math.round((Number(t.options.frames)-1)/stride)));
    }
+ }
+ if(tool.id==='ideogram'){
+   if(!count||t.options.width!==undefined||t.options.height!==undefined){
+     for(const key of ['width','height'])t.options[key]=Math.max(256,Math.round(Number(t.options[key]??1024)/16)*16);
+     const w=Number(t.options.width),h=Number(t.options.height);
+     if(w>6*h)t.options.height=Math.ceil(w/96)*16;
+     if(h>6*w)t.options.width=Math.ceil(h/96)*16;
+   }
+   t.options.steps??=12;
  }
  if(tool.input==='prompt-image'?count>1:['source','prompt'].includes(tool.input)?count!==0:count!==1)
    throw new Fault('INPUT_REQUIRED','Choose the required input for '+tool.name+'.');
@@ -98,11 +120,12 @@ export async function runStudio(store:Store,t:Task,ctx:RuntimeContext,source?:st
    if(tool.draw){
      const draw=drawLocation(store,library);
      let modelDir=draw.dir;
-     if(tool.id==='ltx'){
+     const withSound=tool.id==='ltx'||tool.id==='h3';
+     if(withSound){
        // Draw Things can rewrite a checkpoint as a SQLite index plus external tensors.
        // Render against same-volume clones so Setup can keep verifying the publisher files.
        modelDir=path.join(temp,'models');mkdirSync(modelDir);
-       ctx.phase('Preparing LTX video and audio components');
+       ctx.phase('Preparing video and audio components');
        for(const file of drawPackages()[tool.id]){
          ctx.signal.throwIfAborted();
          await copyFile(path.join(draw.dir,file.name),path.join(modelDir,file.name),constants.COPYFILE_FICLONE);
@@ -113,10 +136,10 @@ export async function runStudio(store:Store,t:Task,ctx:RuntimeContext,source?:st
        '--width',String(t.options.width??512),'--height',String(t.options.height??512),'--steps',String(t.options.steps??(tool.id==='wan'?20:8))];
      if(t.options.seed!==undefined)args.push('--seed',String(t.options.seed));
      if(tool.extension==='mp4')args.push('--frames',String(t.options.frames??17));
-     if(tool.id==='ltx')args.push('--cfg','1');
+     if(withSound)args.push('--cfg','1');
      if(input)args.push('--image',input,'--crop');
      await supervise(draw.bin,args,temp,env,ctx);
-     if(tool.id==='ltx'){
+     if(withSound){
        ctx.phase('Checking the video soundtrack');
        const info=await command('/usr/bin/afinfo',[out],{signal:ctx.signal}).catch(()=>null);
        ctx.signal.throwIfAborted();
@@ -129,6 +152,11 @@ export async function runStudio(store:Store,t:Task,ctx:RuntimeContext,source?:st
      const args=['-I',path.join(resourceDir(),'workers',tool.worker!)];
      if(tool.id!=='search')args.push(tool.id);
      args.push('--model',dirs[0],'--input',source??input,'--output',out);
+     if(tool.id==='ideogram'){
+       t.options.seed??=randomInt(2**32);
+       args.push('--prompt',t.prompt);
+       for(const key of ['width','height','steps','seed'])if(t.options[key]!==undefined)args.push('--'+key,String(t.options[key]));
+     }
      if(tool.id==='search')args.push('--reranker',dirs[1],'--query',t.prompt);
      if(tool.id==='mask')args.push('--point',t.options.x+','+t.options.y);
      if(tool.id==='mesh')args.push('--background',dirs[1],'--source',path.join(library,'.workbench-envs','sf3d-src'));

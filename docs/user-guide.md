@@ -129,6 +129,19 @@ In **Models → Set up a task**, choose **Make a song with vocals using ACE-Step
 
 Set up **Generate video with sound using LTX-2.3 Distilled** on your model drive. It uses the local Draw Things engine and includes a text encoder and an audio/video decoder. Open it in **Media → Studio tools**. Try “A glass marble rolls across a wooden table, makes two sharp taps against a cup, then stops.” An image is optional. Start with 512 × 320, 49 frames and 8 steps for a short test. Play the resulting MP4 with sound enabled. Setup shows the download size, rendering workspace and memory estimate. Temporary model copies stay on the selected drive and are removed after each render.
 
+### Animate a still with MiniMax H3
+
+1. In **Models → Set up a task**, choose **Make a video with sound (MiniMax H3)**. Read the community license. It excludes the United States, United Kingdom, European Union and South Korea. Continue only if your use is authorized. [MiniMax H3 license](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)
+2. Select a model drive and install. Setup lists 66.4 GB of weights, separate rendering workspace and an estimated 86 GiB of unified memory. The download includes the Draw Things components for video, audio and text encoding.
+3. Click **Open task**. Choose a PNG or JPEG for the opening frame, or leave the image blank. Try “A kettle starts whistling. Steam curls upward while the camera slowly moves closer.”
+4. Start with the defaults of 1344 × 768, 124 frames and 50 steps. At 24 fps that is about five seconds. Workbench rounds frame counts to the engine's supported lengths. Click **Run Studio tool**. Play the MP4 with sound in the result, or reopen it from **Runs**. Powered by MiniMax H3. [Publisher model card](https://huggingface.co/MiniMaxAI/MiniMax-H3)
+
+### Create or edit a poster with Ideogram 4.6 Dev
+
+1. Under **Models → Set up a task**, choose **Create or edit an image (Ideogram 4.6 Dev)** and select a drive. Follow the publisher link, accept the model terms on your Hugging Face account, and enter a read token authorized for gated models in Setup. The BF16 weights take 35.0 GB and Workbench estimates 60 GiB of unified memory. [Ideogram model card and terms](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev)
+2. Click **Open task** and enter “A two-color exhibition poster with the title ‘NIGHT SWIM’ above a blue pool.” Leave the image empty to generate a 1024 × 1024 PNG, or choose an existing poster and describe a change such as “Replace the title with ‘DEEP WATER’ and keep the lettering style.”
+3. Leave the size fields empty for an edit to follow the reference size on the model’s supported grid. Click **Run Studio tool** and open the resulting PNG in the job or in **Runs**. Workbench sends your prompt directly to Ideogram using the local Metal runtime. LM Studio is optional for the suite and plays no role in this recipe.
+
 ### Enlarge an image or clean up a recording
 
 Set up **Upscale an image 4× with Real-ESRGAN** or **Clean up speech with DeepFilterNet3**. In Media history, choose **Upscale 4×** on a PNG or JPEG, or **Clean up speech** on an audio file. Workbench selects the file and tool. Click **Run Studio tool** and compare the result with your original. You can also upload a new file from **Media → Studio tools**. The upscaler writes a PNG at four times the width and height. Speech cleanup writes a 48 kHz WAV. All four recipes in this section run without LM Studio.

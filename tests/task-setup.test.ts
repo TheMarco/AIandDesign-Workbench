@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import Fastify from 'fastify';
 import {Store} from '../packages/storage';
 import {acquire,type Publisher} from '../packages/adapters/acquire';
 import {taskPlans} from '../packages/adapters/task-plans';
+import {studioWorkingBytes} from '../packages/adapters/studio';
 import {checkPublisherAccess,taskSetupRoutes} from '../apps/service/task-setup';
 import {defaults,Inventory} from '../packages/adapters/inventory';
 import {GiB} from '../packages/core/scheduler';
@@ -22,6 +23,25 @@ test('lyrics select a vocal model and video uses a supported frame count',()=>{
  assert.equal(validate({...video,model:'studio:wan'}).options.frames,13);
 });
 
+test('H3 snaps clip length to the native frame grid and Ideogram preserves reference size',()=>{
+ const task={idempotencyKey:'render',operation:'studio.tool',prompt:'A blue vase'};
+ const h3={...task,model:'studio:h3'};
+ assert.deepEqual(validate(h3).options,{width:1344,height:768,steps:50,frames:124});
+ const model={id:h3.model,bytes:66430210816,workingBytes:86*GiB};
+ assert.equal(studioWorkingBytes(validate(h3),model),model.workingBytes);
+ const short=studioWorkingBytes(validate({...h3,options:{width:704,height:448,frames:39}}),model)!;
+ assert.ok(short>model.bytes&&short<model.workingBytes);
+ assert.ok(studioWorkingBytes(validate({...h3,options:{frames:362}}),model)!>model.workingBytes);
+ for(const [requested,frames] of [[1,5],[17,22],[121,124],[362,362]]){
+   assert.equal(validate({...h3,options:{frames:requested}}).options.frames,frames);
+ }
+ const image={...task,model:'studio:ideogram'};
+ assert.deepEqual(validate(image).options,{width:1024,height:1024,steps:12});
+ assert.deepEqual(validate({...image,assets:[randomUUID()]}).options,{steps:12});
+ assert.equal(validate({...image,options:{width:1019,height:721}}).options.height,720);
+ assert.throws(()=>validate({...image,assets:[randomUUID(),randomUUID()]}),/required input/);
+});
+
 test('curated tasks include the full pipeline and enforce an installed-memory fit',()=>{
  const plans=taskPlans({total:16*GiB,available:12*GiB},defaults);
  assert.equal(new Set(plans.map(p=>p.id)).size,plans.length);
@@ -33,6 +53,14 @@ test('curated tasks include the full pipeline and enforce an installed-memory fi
  const ltx=plans.find(p=>p.id==='studio:ltx')!;
  assert.equal(ltx.fits,false);
  assert.ok(ltx.native?.some(file=>file.name.includes('audio_video_vae')));
+ const h3=plans.find(p=>p.id==='studio:h3')!;
+ const ideogram=plans.find(p=>p.id==='studio:ideogram')!;
+ assert.equal(h3.fits,false);assert.equal(ideogram.fits,false);
+ assert.equal(h3.native?.length,3);assert.equal(h3.bytes,66430210816);
+ assert.match(h3.licenses[0].name,/South Korea/);assert.equal(h3.licenses[0].gated,false);
+ assert.equal(ideogram.parts[0].revision,'3293483fef40536b15b2edbb9696ecb870432493');
+ assert.equal(ideogram.licenses[0].gated,true);assert.equal(ideogram.bytes,35032679503);
+ assert.ok(taskPlans({total:128*GiB,available:100*GiB},defaults).filter(p=>[h3.id,ideogram.id].includes(p.id)).every(p=>p.fits));
  for(const id of ['studio:upscale','studio:denoise'])assert.equal(plans.find(plan=>plan.id===id)?.fits,true);
  assert.deepEqual(plans.find(p=>p.id==='image.flux2-klein4.generate')?.recipes,['image.flux2-klein4.generate','image.flux2-klein4.edit']);
 });

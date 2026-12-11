@@ -4,7 +4,7 @@ family=${1:?worker family required (try: studio-mesh)}
 library=${2:?model library required (absolute path)}
 case "$family" in
   image|audio|kokoro|mlx_text|transcribe|acestep|\
-  studio-vision|studio-search|studio-sound|studio-midi|studio-parakeet|studio-diarize|studio-mesh|studio-upscale|studio-denoise) ;;
+  studio-vision|studio-search|studio-sound|studio-midi|studio-parakeet|studio-diarize|studio-mesh|studio-upscale|studio-denoise|studio-ideogram) ;;
   *) echo "Unknown worker family: $family" >&2; exit 2;;
 esac
 case "$library" in /*) ;; *) echo "Choose an absolute model library" >&2; exit 2;; esac

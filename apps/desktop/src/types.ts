@@ -63,6 +63,8 @@ export const STUDIO_TOOL_IDS = [
   'studio:ltx',
   'studio:upscale',
   'studio:denoise',
+  'studio:h3',
+  'studio:ideogram',
 ] as const;
 
 export interface StudioToolStatus {

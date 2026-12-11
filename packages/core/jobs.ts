@@ -16,7 +16,7 @@ import {nativeExecute,speakable} from '../adapters/native-media';
 import {invokeWorker} from '../adapters/workers';
 import {Decision,decisionResult,distribution,nativeQuestion,nativeResult,parseChoice} from './decisions';
 import {Knowledge} from '../retrieval';
-import {validateStudio,runStudio} from '../adapters/studio';
+import {validateStudio,runStudio,studioWorkingBytes} from '../adapters/studio';
 import {approvedCheck,CheckGrant} from '../tools/checks';
 import {createScope,writeReceipt} from '../tools';
 const terminal=new Set(['failed','completed','cancelled','interrupted']);
@@ -33,7 +33,7 @@ const opts={
  'image.generate':imageOptions,
  'image.edit':imageOptions,'audio.transcribe':z.object({language:z.string().max(12).optional()}),'audio.synthesize':z.object({voice:z.string().min(1).max(60).optional()}),
  'audio.understand':z.object({}),'audio.music':z.object({duration:z.number().min(1).max(90).optional(),lyrics:z.string().max(4096).optional()}),'audio.sfx':z.object({duration:z.number().min(1).max(30).optional()}),
- 'studio.tool':z.object({sourceId:z.string().min(1).optional(),x:z.number().nonnegative().optional(),y:z.number().nonnegative().optional(),width:z.number().int().positive().max(2048).optional(),height:z.number().int().positive().max(2048).optional(),steps:z.number().int().min(1).max(60).optional(),seed:z.number().int().nonnegative().max(2**32-1).optional(),frames:z.number().int().positive().max(121).optional()})
+ 'studio.tool':z.object({sourceId:z.string().min(1).optional(),x:z.number().nonnegative().optional(),y:z.number().nonnegative().optional(),width:z.number().int().positive().max(2048).optional(),height:z.number().int().positive().max(2048).optional(),steps:z.number().int().min(1).max(60).optional(),seed:z.number().int().nonnegative().max(2**32-1).optional(),frames:z.number().int().positive().max(362).optional()})
 };
 export function validate(raw:unknown){
  const t=Task.parse(raw);if(t.operation==='evaluation'&&!t.options.expected&&!t.options.cases)throw new Fault('INVALID_DATASET','Supply a known answer or a labeled dataset.');if(t.operation==='decision')Decision.parse(t.options);else if(t.operation==='workflow')checkWorkflow(t.options,t.assets.length);else opts[t.operation].strict().parse(t.options);
@@ -127,7 +127,7 @@ export class Jobs{
   const caption=j.operation.startsWith('image.')&&t.operation==='chat';
   const context=caption?'prompt writer':m.name;
   this.store.change(j.id,'queued',(this.scheduler.paused?'Queue paused':'Waiting for a runtime slot')+' · '+context);
-  return this.scheduler.run(j.id,m.id,()=>m.workingBytes??stageEstimate(m.bytes,Math.min(m.context||8192,Buffer.byteLength(t.prompt)+2048),t.operation.startsWith('image'),cold()),signal,async lease=>{
+  return this.scheduler.run(j.id,m.id,()=>studioWorkingBytes(t,m)??stageEstimate(m.bytes,Math.min(m.context||8192,Buffer.byteLength(t.prompt)+2048),t.operation.startsWith('image'),cold()),signal,async lease=>{
    let pending='',last=0;const flush=()=>{if(pending){this.store.append(j.id,pending);pending='';last=Date.now()}};
    const ctx:RuntimeContext={signal,lease,phase:s=>{
     if(signal.aborted)return;

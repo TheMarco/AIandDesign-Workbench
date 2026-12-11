@@ -85,7 +85,8 @@ function remaining(p:Publisher,dir:string){
  },0);
 }
 function runtimeSpace(plan:TaskPlan){
- if(plan.id==='studio:ltx')return plan.bytes+300*2**20;
+ if(plan.id==='studio:ltx'||plan.id==='studio:h3')return plan.bytes+300*2**20;
+ if(plan.id==='studio:ideogram')return 8*GiB;
  if(plan.kind==='gguf')return 256*2**20;
  if(plan.native)return 300*2**20;
  return (plan.family==='studio-mesh'?10:plan.family==='audio'||plan.family==='studio-vision'?8:4)*GiB;
@@ -154,7 +155,7 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
        const tmp=path.join(envs,'.draw-'+job.id);copyFileSync(path.join(folder,'draw-things-cli'),tmp);chmodSync(tmp,0o755);renameSync(tmp,binary);
      }
      const dir=ownedDir(library,'draw-things');
-     phase('Downloading image engine components');
+     phase('Downloading Draw Things components');
      if(!p.native.every(f=>lstatSync(path.join(dir,f.name),{throwIfNoEntry:false})?.size===f.bytes)){
        const prior=new Map<string,number>();
        await command(binary,['models','ensure','--models-dir',dir,'--model',p.native[0].name,'--include-dependencies'],library,signal,line=>{
@@ -165,7 +166,7 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
      }
      phase('Verifying native weights');
      for(const f of p.native){signal.throwIfAborted();job.file=f.name;if(!await verifyFile(path.join(dir,f.name),f,signal))throw Error('Native component failed verification: '+f.name+'. Check the file on the selected drive.')}
-     phase('Connecting the image engine');
+     phase('Connecting Draw Things');
      if(p.kind==='draw')await registerDraw(store,binary,dir);
      else writeFileSync(path.join(dir,'.workbench-'+p.id.slice(7)+'-ready'),manifest.version,{mode:0o600});
      store.set('task-files:'+p.id,p.native.map(f=>({name:f.name,size:f.bytes,mtime:statSync(path.join(dir,f.name)).mtimeMs})));

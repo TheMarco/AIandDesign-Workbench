@@ -45,6 +45,16 @@ const TOOL_META: Record<string, { name: string; input: string }> = {
   'studio:ltx': { name: 'Video with sound (LTX-2.3)', input: 'prompt-image' },
   'studio:upscale': { name: 'Upscale 4× (Real-ESRGAN)', input: 'image' },
   'studio:denoise': { name: 'Clean up speech (DeepFilterNet3)', input: 'audio' },
+  'studio:h3': { name: 'Video with sound (MiniMax H3 FL2VA)', input: 'prompt-image' },
+  'studio:ideogram': { name: 'Create/edit image (Ideogram 4.6 Dev)', input: 'prompt-image' },
+};
+
+const VIDEO_FRAME_TOOLS: ReadonlySet<string> = new Set(['studio:wan', 'studio:ltx', 'studio:h3']);
+
+const GENERIC_DIMS = { width: '512', height: '512', steps: '', frames: '17' };
+const TOOL_DEFAULTS: Record<string, { width: string; height: string; steps: string; frames: string }> = {
+  'studio:h3': { width: '1344', height: '768', steps: '50', frames: '124' },
+  'studio:ideogram': { width: '', height: '', steps: '', frames: '' },
 };
 
 function normalizeSetup(raw: unknown): StudioToolStatus[] {
@@ -160,6 +170,15 @@ export function StudioTools({ onDone, assets, onUploaded, initialTool, initialAs
     if (initialTool) setToolId(initialTool);
   }, [initialTool]);
 
+  useEffect(() => {
+    if (!toolId) return;
+    const d = TOOL_DEFAULTS[toolId] ?? GENERIC_DIMS;
+    setWidth(d.width);
+    setHeight(d.height);
+    setSteps(d.steps);
+    setFrames(d.frames);
+  }, [toolId]);
+
   const doneKey = job && !isActive(job) ? job.id : null;
   useEffect(() => {
     if (doneKey) onDone();
@@ -219,7 +238,7 @@ export function StudioTools({ onDone, assets, onUploaded, initialTool, initialAs
         if (height.trim()) options.height = Number(height);
         if (steps.trim()) options.steps = Number(steps);
         if (seed.trim()) options.seed = Number(seed);
-        if (input === 'prompt-image' && frames.trim()) options.frames = Number(frames);
+        if (VIDEO_FRAME_TOOLS.has(toolId) && frames.trim()) options.frames = Number(frames);
       }
       const created = await api<Job>(
         '/jobs',
@@ -300,7 +319,7 @@ export function StudioTools({ onDone, assets, onUploaded, initialTool, initialAs
       {tool?.ready && ['image', 'point-image', 'document', 'audio', 'prompt-image'].includes(input) && (
         <div className="wb-field">
           <div className="wb-label">
-            <span>{input === 'audio' ? 'Audio file' : input === 'document' ? 'Image or PDF' : 'Source image'}</span>
+            <span>{input === 'audio' ? 'Audio file' : input === 'document' ? 'Image or PDF' : input === 'prompt-image' ? 'Source image (optional)' : 'Source image'}</span>
             <button
               type="button"
               className="wb-btn wb-btn-secondary wb-btn-xs"
@@ -340,11 +359,11 @@ export function StudioTools({ onDone, assets, onUploaded, initialTool, initialAs
         <div className="wb-grid-3">
           <div className="wb-field">
             <label className="wb-label" htmlFor="wb-st-w">Width</label>
-            <input id="wb-st-w" className="wb-input wb-mono" value={width} onChange={(e) => setWidth(e.target.value)} inputMode="numeric" />
+            <input id="wb-st-w" className="wb-input wb-mono" value={width} onChange={(e) => setWidth(e.target.value)} inputMode="numeric" placeholder={toolId === 'studio:ideogram' ? (assetId ? 'Source width' : '1024') : undefined} />
           </div>
           <div className="wb-field">
             <label className="wb-label" htmlFor="wb-st-h">Height</label>
-            <input id="wb-st-h" className="wb-input wb-mono" value={height} onChange={(e) => setHeight(e.target.value)} inputMode="numeric" />
+            <input id="wb-st-h" className="wb-input wb-mono" value={height} onChange={(e) => setHeight(e.target.value)} inputMode="numeric" placeholder={toolId === 'studio:ideogram' ? (assetId ? 'Source height' : '1024') : undefined} />
           </div>
           <div className="wb-field">
             <label className="wb-label" htmlFor="wb-st-steps">Steps</label>
@@ -352,7 +371,7 @@ export function StudioTools({ onDone, assets, onUploaded, initialTool, initialAs
           </div>
         </div>
       )}
-      {tool?.ready && input === 'prompt-image' && (
+      {tool?.ready && VIDEO_FRAME_TOOLS.has(toolId) && (
         <div className="wb-field" style={{ maxWidth: 200 }}>
           <label className="wb-label" htmlFor="wb-st-frames">Frames</label>
           <input id="wb-st-frames" className="wb-input wb-mono" value={frames} onChange={(e) => setFrames(e.target.value)} inputMode="numeric" />

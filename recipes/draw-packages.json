@@ -59,5 +59,22 @@
       "bytes": 1092734976,
       "sha256": "249f5bd521472a952775e0cb9729836d2fc9ab488ca64e08329e19dd07060157"
     }
+  ],
+  "h3": [
+    {
+      "name": "minimax_h3_fl2va_i8x.ckpt",
+      "bytes": 34370615296,
+      "sha256": "ce615e8cef78fdf09d0d9ec30e8fcc3c0e0ffe7849c4df6acf623fdbc1e863f9"
+    },
+    {
+      "name": "qwen_3_vl_32b_50_i8x.ckpt",
+      "bytes": 26547669248,
+      "sha256": "8254699efb8009cc53fcdd6c95ae77eda66002e68d6da10a5f5054c760053527"
+    },
+    {
+      "name": "minimax_h3_vae_f16.ckpt",
+      "bytes": 5511926272,
+      "sha256": "d77c20bb0e092eb25e11d7b711f87293217350f129fa49010e9ee309f83ad14d"
+    }
   ]
 }
