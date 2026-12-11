@@ -1,3 +1,5 @@
+<img src="apps/desktop/src-tauri/icons/icon.png" alt="Workbench icon showing a glass brain held in a cobalt-blue vise" width="128" height="128">
+
 # AIandDesign Workbench
 
 A free, open-source Mac app for working with local AI models. Ask questions about a folder of documents, have a coding agent prepare a patch, edit a product image, or turn a voice memo into a spoken recap. Each run keeps its inputs, model, and output together so you can see what happened and pick up where you left off.
