@@ -10,6 +10,8 @@ import {acquire,type Publisher} from '../packages/adapters/acquire';
 import {taskPlans} from '../packages/adapters/task-plans';
 import {studioWorkingBytes} from '../packages/adapters/studio';
 import {checkPublisherAccess,taskSetupRoutes} from '../apps/service/task-setup';
+import {runBatch} from '../apps/service/setup-batch';
+import {essentials,estimateSetup,type InstallBatch,type SetupResponse} from '../packages/contracts/library-setup';
 import {defaults,Inventory} from '../packages/adapters/inventory';
 import {GiB} from '../packages/core/scheduler';
 import {validate} from '../packages/core/jobs';
@@ -44,6 +46,7 @@ test('H3 snaps clip length to the native frame grid and Ideogram preserves refer
 
 test('curated tasks include the full pipeline and enforce an installed-memory fit',()=>{
  const plans=taskPlans({total:16*GiB,available:12*GiB},defaults);
+ for(const id of [...essentials,'text.mlx-lm','audio.minimax-music3'])assert.ok(plans.some(plan=>plan.id===id),id);
  assert.equal(new Set(plans.map(p=>p.id)).size,plans.length);
  assert.equal(plans.find(p=>p.id.includes('Coder-Next'))?.fits,false);
  assert.equal(plans.find(p=>p.id==='studio:midi')?.fits,true);
@@ -63,6 +66,69 @@ test('curated tasks include the full pipeline and enforce an installed-memory fi
  assert.ok(taskPlans({total:128*GiB,available:100*GiB},defaults).filter(p=>[h3.id,ideogram.id].includes(p.id)).every(p=>p.fits));
  for(const id of ['studio:upscale','studio:denoise'])assert.equal(plans.find(plan=>plan.id===id)?.fits,true);
  assert.deepEqual(plans.find(p=>p.id==='image.flux2-klein4.generate')?.recipes,['image.flux2-klein4.generate','image.flux2-klein4.edit']);
+});
+
+test('quick install restores interrupted work, checks the reviewed drive and terms, and never saves credentials',async t=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'quick-install-')),store=new Store(root),app=Fastify();
+ const jobs={store,inv:new Inventory(store),scheduler:{snapshot:{total:os.totalmem(),available:os.freemem(),pressure:'Normal',swap:null}}};
+ const route='/api/v1/task-setup';
+ const fetch=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:403}));
+ const post=(changes:Record<string,unknown>)=>app.inject({method:'POST',url:route+'/batch',
+   payload:{tasks:['studio:diarize','studio:diarize'],accepted:true,directory:root,...changes}});
+ try{
+   store.set('studio-library',root);
+   store.set('task-setup-batch',{id:'old',state:'installing',items:[{id:'studio:midi',state:'installing'},{id:'studio:search',state:'checking'}],directory:root,verify:true});
+   taskSetupRoutes(app,jobs,async()=>{throw Error('Unexpected registration')});
+   const data=(await app.inject(route)).json<SetupResponse>();
+   assert.equal(data.batch?.state,'interrupted');
+   assert.deepEqual(data.batch?.items.map(i=>i.state),['waiting','ready']);
+   assert.equal(data.batch?.items[1].check?.state,'skipped');
+   const task=data.tasks.find(t=>t.id==='studio:midi')!;
+   assert.ok(estimateSetup([task]).download>0);
+   assert.deepEqual(estimateSetup([task,task]),estimateSetup([task]));
+   assert.equal(estimateSetup([{...task,ready:true},{...task,fits:false}]).required,0);
+   assert.equal((await post({directory:root+'/elsewhere'})).statusCode,409);
+   assert.equal((await post({accepted:false})).statusCode,400);
+   assert.equal((await post({tasks:['not-a-task']})).statusCode,400);
+   const skipped=(await post({})).json().batch;
+   assert.equal(skipped.state,'finished');
+   assert.deepEqual(skipped.items.map((i:{state:string})=>i.state),['access']);
+   assert.equal(fetch.mock.callCount(),0);
+   const token='temporary-test-credential';
+   const started=await post({token});
+   assert.equal(started.statusCode,200);
+   await new Promise(resolve=>setImmediate(resolve));
+   const status=await app.inject(route+'/batch');
+   assert.equal(status.json().batch.items[0].state,'access');
+   assert.equal(fetch.mock.callCount(),1);
+   assert.ok(!status.body.includes(token));
+   assert.ok(!JSON.stringify(store.setting('task-setup-batch',null)).includes(token));
+   assert.equal(existsSync(path.join(root,'.workbench-envs')),false);
+ }finally{await app.close();store.close();rmSync(root,{recursive:true,force:true})}
+});
+
+test('a failed install or output check leaves later tasks runnable, and stopping preserves the remainder',async()=>{
+ const makeBatch=():InstallBatch=>({id:randomUUID(),state:'installing',directory:'/test',verify:true,
+   items:['one','two','three'].map(id=>({id,state:'waiting'}))});
+ const batch=makeBatch(),order:string[]=[];
+ await runBatch(batch,new AbortController().signal,()=>{},async item=>{
+   order.push(item.id);
+   if(item.id==='one')throw Error('download failed');
+ },async id=>{
+   order.push('check '+id);
+   if(id==='two')throw Error('sample failed');
+   return {state:'passed',detail:'ok'};
+ });
+ assert.deepEqual(order,['one','two','check two','three','check three']);
+ assert.deepEqual(batch.items.map(i=>i.state),['failed','ready','ready']);
+ assert.deepEqual(batch.items.map(i=>i.check?.state),[undefined,'failed','passed']);
+ assert.equal(batch.state,'finished');
+ const stopped=makeBatch(),controller=new AbortController();
+ await runBatch(stopped,controller.signal,()=>{},async item=>{
+   if(item.id==='two'){controller.abort();controller.signal.throwIfAborted()}
+ });
+ assert.equal(stopped.state,'cancelled');
+ assert.deepEqual(stopped.items.map(i=>i.state),['ready','waiting','waiting']);
 });
 
 test('publisher approval uses the official account check and handles pending access',async t=>{

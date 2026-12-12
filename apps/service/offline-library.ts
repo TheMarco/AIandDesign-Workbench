@@ -1,6 +1,7 @@
 import path from 'node:path';
 import {libraryDestination} from './task-setup';
-import { existsSync, lstatSync, readFileSync, realpathSync, readlinkSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, readlinkSync, statSync, rmSync } from 'node:fs';
+import { command } from '../../packages/core/scheduler';
 import { randomUUID,createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
@@ -106,7 +107,7 @@ function projectorFiles(files: ManifestFile[]): ManifestFile[] {
 export function smokeSpecFor(plan: TaskPlan, hasInput=false,sourceId?:string):
   | { operation: string; prompt: string; options: Record<string, unknown>; input?: boolean }
   | { needsInput: string } {
-  if (plan.kind === 'gguf') {
+  if (plan.kind === 'gguf' || plan.id === 'text.mlx-lm') {
     if(plan.parts?.[0]?.visionPair)return {operation:'vision',prompt:'Name the color on the left, then the color on the right. Answer with only the two colors.',options:{maxTokens:160},input:true};
     return {operation:'chat',prompt:'Reply with the word READY.',options:{maxTokens:128}};
   }
@@ -325,7 +326,8 @@ function realpathSyncSafe(file: string): string {
 }
 
 function installBusy(store: Store): boolean {
-  return store.setting<{ state?: string } | null>('task-setup-install', null)?.state === 'installing';
+  return store.setting<{ state?: string } | null>('task-setup-install', null)?.state === 'installing'
+    || store.setting<{ state?: string } | null>('task-setup-batch', null)?.state === 'installing';
 }
 
 async function waitForJob(store: Store, id: string, signal: AbortSignal): Promise<void> {
@@ -340,7 +342,7 @@ async function waitForJob(store: Store, id: string, signal: AbortSignal): Promis
   signal.throwIfAborted();
 }
 
-export function offlineLibraryRoutes(app: FastifyInstance, jobs: JobsLike): void {
+export function offlineLibraryRoutes(app: FastifyInstance, jobs: JobsLike) {
   const { store, inv } = jobs;
   let controller: AbortController | undefined;
   let running: Promise<void> | undefined;
@@ -539,4 +541,32 @@ export function offlineLibraryRoutes(app: FastifyInstance, jobs: JobsLike): void
     if (signal.aborted) return { state: 'skipped', jobId: job.id, modelId: binding.id, detail: 'Smoke run cancelled.' };
     return { state: 'failed', jobId: job.id, modelId: binding.id, detail: done.error || 'Smoke ' + done.state + ' with ' + binding.id + '.' };
   }
+
+  // Batch setup never chooses a user's recording, document or indexed folder.
+  // Reuse a bundled image and one local speech sample for unattended checks.
+  let recording: string | undefined;
+  let image: string | undefined;
+  return async (plan: TaskPlan, directory: string, signal: AbortSignal) => {
+    const assets: string[] = [];
+    const input = studioTools().find(t => 'studio:' + t.id === plan.id)?.input;
+    if (['studio:depth', 'studio:upscale', 'studio:mask'].includes(plan.id)) {
+      image ??= store.put('image-check.png', 'image/png', readFileSync(path.join(resourceDir(), 'recipes/fixtures/vision-check.png')), { kind: 'setup check' }).id;
+      assets.push(image);
+    }
+    if (input === 'audio' || plan.id === 'audio.whisper-large-v3-turbo' || plan.id === 'audio.qwen2-audio-7b') {
+      if (!recording && existsSync('/usr/bin/say')) {
+        const wav = path.join(store.dir, 'speech-check-' + randomUUID() + '.wav');
+        try {
+          await command('/usr/bin/say', ['--file-format=WAVE', '--data-format=LEI16@22050', '-o', wav,
+            'Welcome to the local workbench. This is a short test of the audio tools.'], { signal, timeout: 15000 });
+          recording = store.put('speech-check.wav', 'audio/wav', readFileSync(wav), { kind: 'setup check' }).id;
+        } catch {
+          signal.throwIfAborted(); // With no system voice, offer manual verification.
+        } finally { rmSync(wav, { force: true }); }
+      }
+      if (recording) assets.push(recording);
+    }
+    signal.throwIfAborted();
+    return runSmoke(plan, directory, assets, signal);
+  };
 }

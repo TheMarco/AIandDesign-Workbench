@@ -146,7 +146,7 @@ export function ProjectChecks({ sources }: { sources: CheckSource[] }): React.JS
                       <span className="wb-badge">{basenameOf(sourcePathById.get(g.sourceId)!)}</span>
                     )}
                   </div>
-                  <div className="wb-mono wb-muted" style={{ fontSize: 12, marginTop: 4, wordBreak: 'break-all' }}>
+                  <div className="wb-mono wb-muted" style={{ fontSize: 'var(--text-meta)', marginTop: 4, wordBreak: 'break-all' }}>
                     {g.executable}
                     {g.args.length > 0 ? ` ${g.args.join(' ')}` : ''}
                   </div>
@@ -167,7 +167,7 @@ export function ProjectChecks({ sources }: { sources: CheckSource[] }): React.JS
       )}
 
       <div className="wb-stack" style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-        <h3 className="wb-section-title" style={{ fontSize: 13 }}>
+        <h3 className="wb-section-title">
           <Plus size={14} weight="bold" />
           <span>Approve a check</span>
         </h3>
@@ -304,7 +304,7 @@ export function LocalBindings({ onDone }: { onDone: () => unknown }): React.JSX.
       <div className="wb-grid-3">
         <div className="wb-card wb-stack">
           <div>
-            <strong style={{ fontSize: 13.5 }}>Draw Things</strong>
+            <strong>Draw Things</strong>
             <p className="wb-hint">FLUX 3 Image Klein distilled image generation &amp; editing</p>
           </div>
           <div className="wb-field">
@@ -358,7 +358,7 @@ export function LocalBindings({ onDone }: { onDone: () => unknown }): React.JSX.
 
         <div className="wb-card wb-stack">
           <div>
-            <strong style={{ fontSize: 13.5 }}>ComfyUI</strong>
+            <strong>ComfyUI</strong>
             <p className="wb-hint">Local SDXL generation graph binding</p>
           </div>
           <div className="wb-field">
@@ -423,7 +423,7 @@ export function LocalBindings({ onDone }: { onDone: () => unknown }): React.JSX.
 
         <div className="wb-card wb-stack">
           <div>
-            <strong style={{ fontSize: 13.5 }}>whisper.cpp</strong>
+            <strong>whisper.cpp</strong>
             <p className="wb-hint">Native local speech transcription CLI</p>
           </div>
           <div className="wb-field">

@@ -45,6 +45,50 @@ test('clones round-trip and old undefined fields are recovered without changing 
   assert.equal(store.originalRequest(clone.id).prompt,prompt);
  }finally{store.close();rmSync(root,{recursive:true,force:true})}
 });
+test('deleting Activity entries is atomic, survives restart and preserves shared turns and files',()=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'workbench-activity-'));
+ let store=new Store(root);
+ try{
+  const request=Task.parse({operation:'chat',prompt:'Summarize this image',idempotencyKey:randomUUID()});
+  const {job}=store.submit(request);
+  const asset=store.put('notes.txt','text/plain',Buffer.from('original'),{});
+  store.complete(job.id,{assetId:asset.id},'Answer');
+  const branch=store.branch(job.sessionId,job.id);
+  const other=store.submit({...request,idempotencyKey:randomUUID()}).job;
+  for(const state of ['queued','running','cancelling']){
+   store.change(other.id,state,state);
+   assert.throws(()=>store.deleteActivity([job.id,other.id]),{code:'JOB_ACTIVE'});
+   assert.equal(store.jobs().length,2);
+  }
+  store.change(other.id,'failed','Failed');
+  assert.throws(()=>store.deleteActivity([job.id,randomUUID()]),{code:'JOB_MISSING'});
+  assert.deepEqual(store.deleteActivity([job.id,other.id]),{deleted:2});
+  assert.deepEqual(store.deleteActivity([job.id]),{deleted:0});
+  store.close();
+  store=new Store(root);
+  assert.deepEqual(store.jobs(),[]);
+  assert.equal(store.conversation(job.sessionId)[0].output,'Answer');
+  assert.equal(store.history(branch.id)[0].id,job.id);
+  assert.equal(store.submit(request).job.id,job.id);
+  assert.equal(readFileSync(store.file(store.asset(asset.id)),'utf8'),'original');
+ }finally{store.close();rmSync(root,{recursive:true,force:true})}
+});
+test('activity deletion excludes entries before paging and keeps cursors valid',()=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'workbench-activity-pages-'));
+ const store=new Store(root);
+ try{
+  const ids=store.db.transaction(()=>Array.from({length:204},(_,i)=>{
+   const {job}=store.submit(Task.parse({operation:'chat',prompt:String(i),idempotencyKey:randomUUID()}));
+   store.complete(job.id,{},'Done');
+   return job.id;
+  }))();
+  const cursor=store.jobs().at(-1)!.id;
+  store.deleteActivity([cursor,ids[1]]);
+  assert.equal(store.jobs().length,200);
+  assert.equal(store.jobs().at(-1)!.id,ids[3]);
+  assert.deepEqual(store.olderJobs(cursor).map(j=>j.id),[ids[3],ids[2],ids[0]]);
+ }finally{store.close();rmSync(root,{recursive:true,force:true})}
+});
 test('expired history keeps idempotency and verified backup carries mutation receipts',async()=>{
  const root=mkdtempSync(path.join(os.tmpdir(),'workbench-retention-'));
  const store=new Store(path.join(root,'data'));

@@ -39,6 +39,8 @@ test('verifyFiles names exact missing and mismatched components', async () => {
 test('smoke specs stay inline and flag input-backed tasks', () => {
   const chat = smokeSpecFor({ id: 'gguf:test', kind: 'gguf' } as never);
   assert.equal((chat as { operation: string }).operation, 'chat');
+  const mlx = smokeSpecFor({ id: 'text.mlx-lm', kind: 'recipe' } as never);
+  assert.equal((mlx as { operation: string }).operation, 'chat');
   const draw = smokeSpecFor({ id: 'draw:flux3', kind: 'draw' } as never);
   assert.equal((draw as { operation: string }).operation, 'image.generate');
   const needs = smokeSpecFor({ id: 'studio:upscale', kind: 'studio' } as never);

@@ -27,7 +27,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-right: 4px;
+  padding: 4px;
 }
 
 .guide-index section {
@@ -37,7 +37,7 @@
 }
 
 .guide-index section h2 {
-  font-size: 11px;
+  font-size: var(--text-meta);
   font-weight: 600;
   color: var(--ink-3);
   margin: 0 8px 5px;
@@ -53,7 +53,7 @@
   background: transparent;
   color: var(--ink-2);
   font: inherit;
-  font-size: 12.75px;
+  font-size: var(--text-small);
   padding: 6px 9px;
   line-height: 1.38;
   cursor: pointer;
@@ -79,6 +79,7 @@
   padding: 28px 34px 36px;
   box-shadow: var(--shadow-sm), var(--inner-hl);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .guide-section-name {
@@ -88,13 +89,13 @@
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11.5px;
+  font-size: var(--text-meta);
   font-weight: 600;
   margin: 0 0 10px;
 }
 
 .guide-article > h2 {
-  font-size: clamp(21px, 2.2vw, 29px);
+  font-size: clamp(1.3125rem, 2.2vw, 1.8125rem);
   letter-spacing: -0.03em;
   line-height: 1.18;
   font-weight: 660;
@@ -104,7 +105,7 @@
 
 .guide-prose {
   max-width: 72ch;
-  font-size: 14.25px;
+  font-size: var(--text-reading);
   line-height: 1.68;
   color: var(--ink-2);
   overflow-wrap: anywhere;
@@ -116,7 +117,7 @@
 }
 
 .guide-prose h4 {
-  font-size: 15.5px;
+  font-size: var(--text-heading);
   font-weight: 630;
   color: var(--ink);
   margin: 24px 0 8px;
@@ -168,7 +169,7 @@
 .guide-prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--text-body);
   margin: 14px 0 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -205,13 +206,13 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   overflow-x: auto;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   color: var(--ink);
 }
 
 .guide-prose code {
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--text-small);
   background: var(--bg-recessed);
   padding: 1px 5px;
   border-radius: var(--radius-xs);

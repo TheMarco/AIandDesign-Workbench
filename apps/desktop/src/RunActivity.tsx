@@ -48,14 +48,14 @@ const OPERATION_LABELS: Record<string, string> = {
   code: "Code",
 };
 
-function opLabel(op: string): string {
+export function opLabel(op: string): string {
   return (
     OPERATION_LABELS[op] ??
     op.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
   );
 }
 
-function statusKeyOf(state: string): string {
+export function statusKeyOf(state: string): string {
   const s = state.trim().toLowerCase().replace(/[\s_]+/g, "-");
   if (FINISHED.has(state.trim().toLowerCase())) {
     if (s === "interrupted") return "interrupted";
@@ -69,7 +69,7 @@ function statusKeyOf(state: string): string {
   return "running";
 }
 
-function statusLabelOf(key: string): string {
+export function statusLabelOf(key: string): string {
   switch (key) {
     case "queued":
       return "Queued";

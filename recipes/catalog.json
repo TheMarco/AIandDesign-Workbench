@@ -13,6 +13,7 @@
       "operation": "text.generate",
       "source": {
         "repo": "https://github.com/ml-explore/mlx-lm",
+        "weights": "lmstudio-community/Qwen3.5-0.8B-MLX-8bit",
         "revision": null
       },
       "license": "see upstream repo (record at install)",
@@ -449,7 +450,7 @@
       "operation": "audio.generate",
       "source": {
         "repo": "https://github.com/ml-explore/mlx-audio",
-        "weights": "MiniMax Music 3 checkpoint (record exact id at install)",
+        "weights": "mlx-community/MiniMax-Music3-bf16",
         "revision": null
       },
       "license": "see upstream repo and checkpoint card (record at install)",

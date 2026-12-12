@@ -209,7 +209,7 @@ const VIEW_META: Record<View, { title: string; standardTitle?: string; subtitle:
 
 function AppShell(): React.JSX.Element {
   const [view, setView] = useState<StudioScreen>('workbench');
-  const [openTaskSetup, setOpenTaskSetup] = useState(false);
+  const [openTaskSetup, setOpenTaskSetup] = useState<string | null>(null);
   const [openedTask, setOpenedTask] = useState<{
     screen: 'workbench' | 'decisions' | 'media';
     id: string;
@@ -227,7 +227,8 @@ function AppShell(): React.JSX.Element {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const queueDialog = useRef<HTMLDialogElement>(null);
-  const { resolved: themeMode, toggleQuick } = useTheme();
+  const theme = useTheme();
+  const { resolved: themeMode, toggleQuick } = theme;
   const { isPower, toggleMode } = useWorkspaceMode();
   const toast = useToast();
 
@@ -241,8 +242,8 @@ function AppShell(): React.JSX.Element {
 
   const activeView: View = guideOpen ? 'guide' : view;
 
-  const navigate = useCallback((next: View, topic?: string) => {
-    setOpenTaskSetup(next === 'models' && topic === 'setup');
+  const navigate = useCallback((next: View, topic?: string, taskId = '') => {
+    setOpenTaskSetup(next === 'models' && topic === 'setup' ? taskId : null);
     setGuideOpen(next === 'guide');
     if (next === 'guide' && topic) setGuideTopic(topic);
     if (next !== 'guide') {
@@ -254,7 +255,7 @@ function AppShell(): React.JSX.Element {
 
   const openTask = useCallback(
     (id: string, binding?: string, vision?: boolean) => {
-      const screen = id.startsWith('gguf:')
+      const screen = id.startsWith('gguf:') || id === 'text.mlx-lm'
         ? id.includes('decision-4b') ? 'decisions' : 'workbench'
         : 'media';
       navigate(screen);
@@ -321,7 +322,7 @@ function AppShell(): React.JSX.Element {
 
       <aside className="wb-nav" aria-label="Primary">
         <div className="wb-brand">
-          <BrandMark size={28} />
+          <BrandMark size={40} />
           <div className="wb-brand-text">
             <span className="wb-brand-name">Local AI Workbench</span>
             <span className="wb-brand-sub">{isPower ? 'Power workspace' : 'Private local AI'}</span>
@@ -358,7 +359,7 @@ function AppShell(): React.JSX.Element {
                           aria-current={isCurrent ? 'page' : undefined}
                           className={`wb-nav-item${isCurrent ? ' active' : ''}`}
                           onClick={() => navigate(n.id)}
-                          title={idx < 10 ? `${n.hint} (Alt+${(idx + 1) % 10})` : n.hint}
+                          title={`${displayLabel} — ${n.hint}${idx < 10 ? ` (Alt+${(idx + 1) % 10})` : ''}`}
                         >
                           {n.icon}
                           <span>{displayLabel}</span>
@@ -431,8 +432,9 @@ function AppShell(): React.JSX.Element {
             className="wb-cmd-trigger"
             onClick={() => setPaletteOpen(true)}
             aria-label="Command palette"
+            title="Command palette (⌘K)"
           >
-            <Command size={14} />
+            <Command size={17} />
             <span>Jump to…</span>
             <kbd className="wb-kbd">⌘K</kbd>
           </button>
@@ -442,6 +444,7 @@ function AppShell(): React.JSX.Element {
               type="button"
               className="wb-mode-toggle"
               aria-pressed={isPower}
+              aria-label="Power tools"
               onClick={() => {
                 toggleMode();
                 toast.push(
@@ -457,7 +460,7 @@ function AppShell(): React.JSX.Element {
                   : 'Show Lab tools, telemetry bar, and advanced routing controls'
               }
             >
-              <SlidersHorizontal size={13} />
+              <SlidersHorizontal size={17} />
               <span>{isPower ? 'Power tools on' : 'Power tools'}</span>
             </button>
             <button
@@ -467,7 +470,7 @@ function AppShell(): React.JSX.Element {
               aria-label={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               title={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             >
-              {themeMode === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              {themeMode === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
             </button>
           </div>
         </div>
@@ -560,7 +563,7 @@ function AppShell(): React.JSX.Element {
                   setupPanel={
                     showSetup && (
                       <SetupPanel
-                        onTaskSetup={() => navigate('models', 'setup')}
+                        onTaskSetup={preset => navigate('models', 'setup', preset)}
                         onScreen={navigate}
                         onTopic={(id) => navigate('guide', id)}
                         onDismiss={() => {
@@ -589,8 +592,8 @@ function AppShell(): React.JSX.Element {
               )}
               {view === 'knowledge' && <KnowledgeView />}
               {view === 'evaluations' && <EvaluationsView />}
-              {view === 'connections' && <ConnectionsView onChanged={refreshStatus} />}
-              {view === 'settings' && <SettingsView />}
+              {view === 'connections' && <ConnectionsView onChanged={refreshStatus} onTask={id => navigate('models', 'setup', id)} />}
+              {view === 'settings' && <SettingsView theme={theme} />}
             </div>
           </div>
         </main>
@@ -800,7 +803,7 @@ function SystemStatusSheet({
       <div className="wb-sys-box">
         <span className="wb-sys-label">Local runtime</span>
         <span className="wb-sys-val">{status.runtime}</span>
-        <span className="wb-muted" style={{ fontSize: 11.5 }}>
+        <span className="wb-muted wb-text-meta">
           On-device ({status.arch}) · No cloud calls
         </span>
       </div>
@@ -817,7 +820,7 @@ function SystemStatusSheet({
               style={{ width: `${Math.round(usedFraction * 100)}%` }}
             />
           </span>
-          <span className="wb-muted" style={{ fontSize: 11 }}>
+          <span className="wb-muted wb-text-meta">
             {status.pressure}
           </span>
         </div>
@@ -1073,7 +1076,7 @@ function CommandPalette({
         group: 'Quick actions',
         label: themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme',
         hint: 'Override current color appearance',
-        icon: themeMode === 'dark' ? <Sun size={15} /> : <Moon size={15} />,
+        icon: themeMode === 'dark' ? <Sun size={19} /> : <Moon size={19} />,
         run: onToggleTheme,
       },
     ];
@@ -1108,6 +1111,10 @@ function CommandPalette({
     setSelectedIdx(0);
   }, [q]);
 
+  useEffect(() => {
+    dialogRef.current?.querySelector('.wb-palette-item.selected')?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIdx, q]);
+
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -1137,6 +1144,10 @@ function CommandPalette({
           autoFocus
           className="wb-palette-input"
           aria-label="Search commands"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="wb-commands"
+          aria-activedescendant={hits[selectedIdx] ? `wb-command-${selectedIdx}` : undefined}
           placeholder="Jump to any screen, Lab tool, action, or guide…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -1145,14 +1156,14 @@ function CommandPalette({
         <kbd className="wb-kbd">Esc</kbd>
       </div>
 
-      <ul className="wb-palette-list" role="listbox" aria-label="Command results">
+      <ul id="wb-commands" className="wb-palette-list" role="listbox" aria-label="Command results">
         {hits.length === 0 ? (
           <li
             style={{
               padding: '24px 12px',
               textAlign: 'center',
               color: 'var(--ink-3)',
-              fontSize: 13,
+              fontSize: 'var(--text-body)',
             }}
           >
             No matching screens, actions, or guide topics.
@@ -1170,11 +1181,12 @@ function CommandPalette({
                   const flatIdx = hits.indexOf(entry);
                   const isSelected = flatIdx === selectedIdx;
                   return (
-                    <li key={entry.key} role="option" aria-selected={isSelected}>
+                    <li key={entry.key} id={`wb-command-${flatIdx}`} role="option" aria-selected={isSelected}>
                       <button
                         type="button"
+                        tabIndex={-1}
                         className={`wb-palette-item${isSelected ? ' selected' : ''}`}
-                        onMouseEnter={() => setSelectedIdx(flatIdx)}
+                        onMouseMove={() => setSelectedIdx(flatIdx)}
                         onClick={entry.run}
                       >
                         <span

@@ -1,4 +1,5 @@
 import { TaskSetup } from '../TaskSetup';
+import { QuickInstall } from '../QuickInstall';
 import { ConnectionsView } from './ConnectionsView';
 import { useWorkspaceMode } from '../theme';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -148,19 +149,19 @@ function CatalogCard({
   return (
     <div className="wb-card wb-stack-sm">
       {purpose && (
-        <span className="wb-muted" style={{ fontSize: 11.75, fontWeight: 540 }}>
+        <span className="wb-muted" style={{ fontSize: 'var(--text-meta)', fontWeight: 540 }}>
           {purpose}
         </span>
       )}
       <div className="wb-row-between" style={{ alignItems: 'flex-start' }}>
-        <strong style={{ fontSize: 13.75, lineHeight: 1.3 }}>{entry.name || entry.repo}</strong>
+        <strong style={{ fontSize: 'var(--text-body)', lineHeight: 1.3 }}>{entry.name || entry.repo}</strong>
         {entry.gated && (
           <span className="wb-badge warn">
             <LockSimple size={11} /> Gated
           </span>
         )}
       </div>
-      <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 12 }}>
+      <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 'var(--text-meta)' }}>
         <span className="wb-badge" title="Download size on disk">{fmtBytes(entry.bytes)}</span>
         <FitBadge entry={entry} />
         {isPower && (
@@ -171,7 +172,7 @@ function CatalogCard({
       </div>
       {isPower ? (
         <>
-          <div className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-word' }}>
+          <div className="wb-mono wb-muted" style={{ fontSize: 'var(--text-meta)', wordBreak: 'break-word' }}>
             {entry.repo}
           </div>
           {entry.evidence && (
@@ -190,10 +191,10 @@ function CatalogCard({
             <CaretDown size={12} />
           </summary>
           <div className="wb-disclosure-body" style={{ padding: '10px 12px', gap: 6 }}>
-            <div className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-word' }}>
+            <div className="wb-mono wb-muted" style={{ fontSize: 'var(--text-meta)', wordBreak: 'break-word' }}>
               {entry.repo}
             </div>
-            <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 11.5 }}>
+            <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 'var(--text-meta)' }}>
               <span className="wb-badge">
                 Est. RAM {fit && fit.estimatedBytes != null ? fmtBytes(fit.estimatedBytes) : 'unknown'}
               </span>
@@ -201,7 +202,7 @@ function CatalogCard({
             </div>
             {entry.evidence && (
               <div className="wb-stack-sm">
-                <span style={{ fontSize: 12 }}>{entry.evidence.format} · {entry.evidence.runtime}</span>
+                <span className="wb-text-meta">{entry.evidence.format} · {entry.evidence.runtime}</span>
                 <span className="wb-hint">{entry.evidence.validation} · {entry.evidence.detail}</span>
                 <button className="wb-btn wb-btn-ghost wb-btn-xs" style={{ alignSelf: 'flex-start' }} type="button" onClick={()=>void openPublisher(entry.evidence!.source).catch(e=>setEvidenceError(errMsg(e)))}>Publisher · {entry.revision.slice(0,10)}</button>
                 <ErrorNote error={evidenceError}/>
@@ -214,18 +215,18 @@ function CatalogCard({
         <p className="wb-hint">Install the {entry.recipes[0].worker} worker from your source checkout with <code>sh scripts/worker-env.sh {entry.recipes[0].worker}</code>.</p>
       )}
       {(!fit || fit.status === 'unknown') && (
-        <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+        <p className="wb-hint">
           Working-memory estimate unavailable, so fit can&apos;t be checked. Download size is shown above —
           proceed only if you have headroom.
         </p>
       )}
       {fit?.currentlyLimited && !tooLarge && (
-        <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+        <p className="wb-hint">
           Currently available memory is below this estimate plus system headroom. Close other apps before running this model.
         </p>
       )}
       {!entry.directGGUF && (!entry.recipes || entry.recipes.length === 0) && (
-        <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+        <p className="wb-hint">
           {entry.taskId ? 'Task setup installs the complete runtime and weights.' : 'This download requires a custom runtime binding.'}
         </p>
       )}
@@ -253,17 +254,17 @@ function CatalogCard({
             </button>
           </div>
           {blockReason && (
-            <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>{blockReason}</p>
+            <p className="wb-hint">{blockReason}</p>
           )}
         </div>
       ) : (
         <div className="wb-stack-sm" style={{ paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-          <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 12 }}>
+          <div className="wb-row wb-tabular" style={{ gap: 6, fontSize: 'var(--text-meta)' }}>
             <span className="wb-badge wb-mono">rev {String(entry.revision).slice(0, 10)}</span>
             <span className="wb-badge">{entry.license || 'Check publisher license'}</span>
             <span className="wb-badge">Download {fmtBytes(entry.bytes)}</span>
           </div>
-          <div className="wb-row" style={{ fontSize: 12 }}>
+          <div className="wb-row" style={{ fontSize: 'var(--text-meta)' }}>
             <label className="wb-row" style={{ gap: 4 }}>
               <input
                 type="radio"
@@ -285,7 +286,7 @@ function CatalogCard({
           </div>
           {useDefault && <p className="wb-hint" style={{ overflowWrap: 'anywhere' }}>{entry.modelDirectory}</p>}
           {!useDefault && (
-            <div className="wb-row" style={{ fontSize: 12 }}>
+            <div className="wb-row" style={{ fontSize: 'var(--text-meta)' }}>
               <button
                 type="button"
                 className="wb-btn wb-btn-secondary wb-btn-xs"
@@ -294,7 +295,7 @@ function CatalogCard({
                 <span>{customDir ? 'Change folder…' : 'Choose existing folder…'}</span>
               </button>
               {customDir && (
-                <span className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
+                <span className="wb-mono wb-muted" style={{ fontSize: 'var(--text-meta)', wordBreak: 'break-all' }}>
                   {customDir}
                 </span>
               )}
@@ -394,7 +395,7 @@ function UseActions({
             )}
           </div>
           {!r.workerReady && (
-            <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+            <p className="wb-hint">
               Worker <span className="wb-mono">{r.worker}</span> isn&apos;t set up. Run{' '}
               <span className="wb-mono">sh scripts/worker-env.sh {r.worker}</span>, then{' '}
               <button
@@ -410,7 +411,7 @@ function UseActions({
         </div>
       ))}
       {!entry.directGGUF && recipes.length === 0 && (
-        <p className="wb-muted" style={{ fontSize: 12, margin: 0 }}>
+        <p className="wb-hint">
           No supported Workbench recipe for this download.
         </p>
       )}
@@ -537,7 +538,7 @@ function CatalogSection({ refreshInventory,onTask }: { onTask:(id:string)=>void;
 
       {tracks.length > 0 && (
         <div className="wb-stack-sm" style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-          <h3 className="wb-section-title" style={{ fontSize: 13 }}>Downloads</h3>
+          <h3 className="wb-section-title">Downloads</h3>
           <ul className="wb-list">
             {tracks.map((t) => {
               const entry = entryByRepo.get(t.repo);
@@ -548,12 +549,12 @@ function CatalogSection({ refreshInventory,onTask }: { onTask:(id:string)=>void;
                 <li key={t.id} className="wb-card wb-stack-sm">
                   <div className="wb-row-between">
                     <div className="wb-row" style={{ gap: 8, minWidth: 0 }}>
-                      <strong className="wb-mono" style={{ fontSize: 12.5, wordBreak: 'break-word' }}>{t.repo}</strong>
+                      <strong className="wb-mono" style={{ fontSize: 'var(--text-small)', wordBreak: 'break-word' }}>{t.repo}</strong>
                       <span className={`wb-badge ${done ? 'ok' : failed ? 'bad' : 'accent'}`}>
                         {t.state}
                       </span>
                       {t.bytes != null && (
-                        <span className="wb-muted wb-tabular" style={{ fontSize: 12 }}>
+                        <span className="wb-muted wb-tabular" style={{ fontSize: 'var(--text-meta)' }}>
                           {fmtBytes(t.bytes)}{total != null ? ` of ${fmtBytes(total)}` : ''}
                         </span>
                       )}
@@ -592,7 +593,7 @@ function CatalogSection({ refreshInventory,onTask }: { onTask:(id:string)=>void;
                     />
                   )}
                   {(t.file || t.path) && (
-                    <div className="wb-mono wb-muted" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
+                    <div className="wb-mono wb-muted" style={{ fontSize: 'var(--text-meta)', wordBreak: 'break-all' }}>
                       {t.file || t.path}
                     </div>
                   )}
@@ -641,25 +642,29 @@ function CatalogSection({ refreshInventory,onTask }: { onTask:(id:string)=>void;
 
 export function ModelsView({
   onReady,
-  startInSetup = false,
+  startInSetup,
   onStatusChanged,
 }: {
-  startInSetup?: boolean;
+  startInSetup?: string | null;
   onReady: (id: string, binding?: string, vision?: boolean) => void;
   onStatusChanged?: () => void;
 }): React.JSX.Element {
-  const { isPower } = useWorkspaceMode();
   type ModelSection =
+    | 'Quick install'
     | 'Catalog'
     | 'Set up a task'
     | 'Installed models'
     | 'Runtimes & Setup'
     | 'Verify offline library';
-  const sections: ModelSection[] = isPower
-    ? ['Catalog', 'Set up a task', 'Installed models', 'Runtimes & Setup', 'Verify offline library']
-    : ['Catalog', 'Set up a task', 'Installed models', 'Runtimes & Setup'];
-  const [section, setSection] = useState<ModelSection>(startInSetup ? 'Set up a task' : 'Catalog');
-  const [setupChoice,setSetupChoice]=useState('');
+  const sections: ModelSection[] = ['Quick install', 'Catalog', 'Set up a task', 'Installed models', 'Runtimes & Setup', 'Verify offline library'];
+  const preset = startInSetup === 'everything' || startInSetup === 'essentials' ? startInSetup : null;
+  const [section, setSection] = useState<ModelSection>(startInSetup != null && !preset ? 'Set up a task' : 'Quick install');
+  const [setupChoice,setSetupChoice]=useState(preset ? '' : startInSetup ?? '');
+  function showSetup(id: string) {
+    setSetupChoice(id);
+    setSection('Set up a task');
+    document.getElementById('wb-main')?.scrollTo(0, 0);
+  }
   const [models, setModels] = useState<Model[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -727,19 +732,19 @@ export function ModelsView({
           </button>
         ))}
       </nav>
+      {section === 'Quick install' && <QuickInstall initial={preset ?? 'essentials'} onReady={onReady}
+        onChanged={() => { void load(); onStatusChanged?.(); }}
+        onVerify={id => { setSetupChoice(id); setSection('Verify offline library'); document.getElementById('wb-main')?.scrollTo(0, 0); }} />}
       {section === 'Runtimes & Setup' && (
         <ConnectionsView
+          onTask={showSetup}
           onChanged={() => {
             void load();
             onStatusChanged?.();
           }}
         />
       )}
-      {section === 'Catalog' && <CatalogSection refreshInventory={() => void inspect()} onTask={id => {
-        setSetupChoice(id);
-        setSection('Set up a task');
-        document.getElementById('wb-main')?.scrollTo(0, 0);
-      }} />}
+      {section === 'Catalog' && <CatalogSection refreshInventory={() => void inspect()} onTask={showSetup} />}
       {(section === 'Set up a task' || section === 'Verify offline library') &&
         <TaskSetup key={setupChoice} initialChoice={setupChoice} verifyOnly={section === 'Verify offline library'} onReady={onReady} />}
       {section === 'Installed models' && <>
@@ -797,7 +802,8 @@ export function ModelsView({
                 className="wb-input"
                 type="search"
                 aria-label="Filter models"
-                placeholder="Search model, runtime, operation…"
+                placeholder="Search models…"
+                title="Search by model, runtime, or operation"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -879,7 +885,7 @@ export function ModelsView({
                             <span>{m.name}</span>
                           </button>
                           {m.family && m.family !== m.name && (
-                            <div className="wb-muted" style={{ fontSize: 11.5, paddingLeft: 19 }}>
+                            <div className="wb-muted" style={{ fontSize: 'var(--text-meta)', paddingLeft: 19 }}>
                               {m.family}
                             </div>
                           )}
@@ -887,10 +893,10 @@ export function ModelsView({
                         <td data-label="Runtime">
                           <span className="wb-badge">{m.runtime}</span>
                         </td>
-                        <td data-label="Format" className="wb-mono" style={{ fontSize: 12 }}>
+                        <td data-label="Format" className="wb-mono" style={{ fontSize: 'var(--text-meta)' }}>
                           {m.format}
                         </td>
-                        <td data-label="Size" className="wb-mono wb-tabular" style={{ fontSize: 12.25 }}>
+                        <td data-label="Size" className="wb-mono wb-tabular" style={{ fontSize: 'var(--text-small)' }}>
                           {fmtBytes(m.bytes)}
                         </td>
                         <td data-label="State">
@@ -912,12 +918,12 @@ export function ModelsView({
                           <div className="wb-row" style={{ gap: 4 }}>
                             {m.operations.length ? (
                               m.operations.map((op) => (
-                                <span key={op} className="wb-badge wb-mono" style={{ fontSize: 11 }}>
+                                <span key={op} className="wb-badge wb-mono" style={{ fontSize: 'var(--text-meta)' }}>
                                   {op}
                                 </span>
                               ))
                             ) : (
-                              <span className="wb-muted" style={{ fontSize: 12 }}>
+                              <span className="wb-muted wb-text-meta">
                                 Not yet evaluated
                               </span>
                             )}

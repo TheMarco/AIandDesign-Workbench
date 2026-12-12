@@ -11,7 +11,7 @@
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-md);
   padding: 16px;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   background: var(--bg-recessed);
   display: flex;
   align-items: center;
@@ -31,7 +31,7 @@
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.mo-thumbbutton:hover {
+.mo-thumbbutton:is(:hover, :focus-visible) {
   border-color: var(--accent);
   box-shadow: var(--shadow-md);
 }
@@ -45,14 +45,14 @@
   border-radius: var(--radius-sm);
   background: rgba(10, 14, 18, 0.76);
   color: #f1f5f9;
-  font-size: 11px;
+  font-size: var(--text-meta);
   font-weight: 560;
   backdrop-filter: blur(6px);
   opacity: 0;
   transition: opacity 150ms ease;
 }
 
-.mo-thumbbutton:hover::after {
+.mo-thumbbutton:is(:hover, :focus-visible)::after {
   opacity: 1;
 }
 
@@ -98,7 +98,7 @@
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-md);
   padding: 12px;
-  font-size: 12.5px;
+  font-size: var(--text-small);
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -108,7 +108,7 @@
 
 .mo-description {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-meta);
   color: var(--ink-3);
   word-break: break-word;
 }
@@ -191,9 +191,9 @@ dialog.mo-native-dialog[open]::backdrop {
 
 .mo-dialogname {
   font-weight: 600;
-  font-size: 13.5px;
-  word-break: break-all;
+  font-size: var(--text-body);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .mo-dialogactions {
@@ -238,8 +238,16 @@ dialog.mo-native-dialog[open]::backdrop {
   padding: 8px 16px;
   border-top: 1px solid var(--border);
   background: var(--bg-surface);
-  font-size: 12px;
+}
+
+.mo-message {
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
   color: var(--ok);
+}
+
+.mo-message[role="alert"] {
+  color: var(--danger);
 }
 
 @media (max-width: 640px) {

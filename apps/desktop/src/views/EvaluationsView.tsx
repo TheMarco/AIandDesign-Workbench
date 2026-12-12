@@ -253,7 +253,7 @@ export function EvaluationsView(): React.JSX.Element {
                 placeholder="Filter models by name or runtime…"
                 value={modelFilter}
                 onChange={(e) => setModelFilter(e.target.value)}
-                style={{ paddingTop: 6, paddingBottom: 6, fontSize: 12.5 }}
+                style={{ paddingTop: 6, paddingBottom: 6, fontSize: 'var(--text-small)' }}
               />
             )}
 

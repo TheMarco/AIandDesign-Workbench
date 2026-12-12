@@ -125,6 +125,18 @@ LM Studio also supports MCP search providers. Its tool confirmation lets you ins
 
 [Open Models](#screen-models)
 
+### Install multiple models and tools
+
+Open **Models → Quick install**. The **Download everything…** shortcut on the Workbench setup screen opens the same review with **Everything** selected. Downloads start only when you click **Install**.
+
+1. Choose **Essentials** for local chat, speech, transcription and image generation. **Everything** includes all setup tasks that fit this Mac’s memory budget. **Custom** lets you select individual tasks. Expand a group to see its models and memory estimates.
+2. Check the library location and available space. Use **Change folder…** to pick another folder or a removable drive. Workbench looks for existing files in that library and counts shared components once. Models you keep in other folders may need a separate setup.
+3. For restricted models, follow the publisher links to request access and paste one authorized Hugging Face read token for this batch. Without a token, setup skips those tasks and continues with the others. Only include MiniMax H3 if its license covers your region and use.
+4. Review the terms for the selected tasks and accept them if you agree. Keep **Test after installation** on to run local samples and see them in **Activity**. Click **Install**. Keep the app open while you work in other views.
+5. Return to **Quick install** to see progress or **Stop setup**. Use **Resume setup** to review unfinished tasks on the same drive. Re-enter a token if needed. **View results** shows which tasks passed a test or still need a sample. Open **Verify offline library** to supply a missing file or choose a Knowledge folder.
+
+Quick install covers the models and tools in Workbench setup tasks. For other downloads, open **Catalog**. Configure external apps such as LM Studio and ComfyUI under **Runtimes & Setup**.
+
 ### Install or reconnect a media engine
 
 1. Open **Models → Set up a task**. Pick the result you want. For example, choose **Split music into four stems** to separate vocals, bass, drums and other instruments. Workbench lists the required weights and runtime together.
@@ -463,7 +475,9 @@ In **Workbench → Vision**, attach a PNG or JPEG and select the direct Qwen4 ll
 
 ### Find results and recover a run
 
-**Where did my work go?** Open **Runs → Outputs** and search for a word from the prompt. For a larger library, click **Load older runs** to include earlier work. The finished run displays its image, audio player, or text. Choose **View image**, then **Actual size** to inspect details. **Export** saves a copy. **Media → History** also includes imported assets. Conversations stay in **Workbench → Sessions**.
+**Where did my work go?** Open **Activity → Outputs** and search for a word from the prompt. For a larger library, click **Load older runs** to include earlier work. Expand a finished run to see its image, audio player, or text. Choose **View image**, then **Actual size** to inspect details. **Export** saves a copy. **Media → History** also includes imported assets. Conversations stay in **Workbench → Sessions**.
+
+**How do I delete runs from Activity?** Click the trash icon on a finished run or choose **Select**, check the runs you want to remove, and click **Delete selected**. Review the list and confirm. This permanently removes those entries from Activity. Chats, generated files, and the underlying run records stay on this Mac. Running and queued jobs must finish or stop first.
 
 **What is running?** Click **Queue** in the top bar from any screen. The window lists running and waiting jobs, including their place in the scheduler queue when assigned. Click **Timeline** for the stages already reached. Close the window to return to your draft. Use **Issues** for failed or interrupted runs. **Clone as new** submits the saved input, attachments, model selection and settings again.
 

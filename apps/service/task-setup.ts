@@ -10,14 +10,16 @@ import {Fault,sqlite,digest} from '../../packages/storage';
 import {GiB} from '../../packages/core/scheduler';
 import {acquire,verifyFile,type Publisher} from '../../packages/adapters/acquire';
 import {defaultModelDirectory} from '../../packages/adapters/catalog-fit';
-import {componentDir,studioLibrary,studioTools} from '../../packages/adapters/studio';
+import {componentDir,componentFilesPresent,studioLibrary,studioTools} from '../../packages/adapters/studio';
 import {registerVerifiedProjector,verifiedProjector} from '../../packages/adapters/gguf-vision';
 import {drawManifest,registerDraw,drawModels} from '../../packages/adapters/draw-things';
 import {resourceDir,Settings} from '../../packages/adapters/inventory';
 import {launch} from '../../packages/adapters/execute';
 import {taskPlans,type TaskPlan} from '../../packages/adapters/task-plans';
+import {estimateSetup, type InstallBatch, type InstallInfo as Install, type SetupResponse, type SetupTask} from '../../packages/contracts/library-setup';
+import {runBatch} from './setup-batch';
+import type {SmokeOutcome} from './offline-library';
 
-type Install={id:string;task:string;directory:string;state:'installing'|'access'|'ready'|'cancelled'|'failed';phase:string;file:string;received:number;total:number;error:string};
 type Register=(id:string,dir:string,python?:string)=>Promise<unknown>;
 const base='/api/v1/task-setup';
 const physicalDir=(file:string)=>lstatSync(file,{throwIfNoEntry:false})?.isDirectory()===true;
@@ -92,9 +94,30 @@ function runtimeSpace(plan:TaskPlan){
  if(plan.native)return 300*2**20;
  return (plan.family==='studio-mesh'?10:plan.family==='audio'||plan.family==='studio-vision'?8:4)*GiB;
 }
-export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'> & {scheduler:Pick<Jobs['scheduler'],'snapshot'>},register:Register){
+function freeSpace(directory:string){
+ try{
+   // The default ~/Models directory may not exist on a fresh Mac.
+   let parent=directory;
+   if(directory===defaultModelDirectory()){
+     while(!existsSync(parent) && parent!==path.dirname(parent))parent=path.dirname(parent);
+   }else if(!existsSync(parent)&&path.basename(parent)==='AIandDesign-Workbench')parent=path.dirname(parent);
+   if(!physicalDir(parent))return null;
+   const disk=statfsSync(parent);
+   return disk.bavail*disk.bsize;
+ }catch{return null}
+}
+function components(plan:TaskPlan,directory:string){
+ if(plan.native)return plan.native.map(file=>{
+   const stat=lstatSync(path.join(directory,'draw-things',file.name),{throwIfNoEntry:false});
+   return {key:'native/'+file.name,remaining:stat?.isFile()&&stat.size===file.bytes?0:file.bytes};
+ });
+ return plan.parts.map(part=>({key:part.repo+'@'+part.revision,remaining:remaining(part,directory)}));
+}
+type OutputCheck=(plan:TaskPlan,directory:string,signal:AbortSignal)=>Promise<SmokeOutcome>;
+export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'> & {scheduler:Pick<Jobs['scheduler'],'snapshot'>},register:Register,checkOutput?:OutputCheck){
  const {store,inv}=jobs;
  let install=store.setting<Install|null>('task-setup-install',null);
+ let batch=store.setting<InstallBatch|null>('task-setup-batch',null);
  let controller:AbortController|undefined,starting=false,running:Promise<void>|undefined;
  const revisions=new Map<string,string>();
  function revision(p:TaskPlan){
@@ -105,6 +128,15 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
    return revisions.get(p.id)!;
  }
  const save=()=>{if(store.db.open)store.set('task-setup-install',install)};
+ const saveBatch=()=>{if(store.db.open)store.set('task-setup-batch',batch)};
+ if(batch?.state==='installing'){
+   batch.state='interrupted';
+   for(const item of batch.items){
+     if(item.state==='installing')item.state='waiting';
+     if(item.state==='checking'){item.state='ready';item.check={state:'skipped',detail:'Check interrupted. Verify this task in the offline library.'}}
+   }
+   saveBatch();
+ }
  if(install?.state==='installing'){install.state='failed';install.error='Workbench closed during setup. Retry on this drive to reuse downloaded files.';save()}
  app.addHook('onClose',async()=>{controller?.abort();await running});
  function plans(){return taskPlans({total:os.totalmem(),available:jobs.scheduler.snapshot.available},inv.settings())}
@@ -116,19 +148,27 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
      if(p.kind==='draw')return drawModels(store).some(m=>m.available);
      return existsSync(path.join(dir,'.workbench-envs','draw-things-cli'));
    }
-   if(!p.parts.every(part=>part.files.every(f=>statSync(path.join(componentDir(dir,part),f.name),{throwIfNoEntry:false})?.size===f.bytes)))return false;
+   if(!p.parts.every(part=>componentFilesPresent(dir,part)))return false;
    if(p.kind==='gguf'&&p.parts[0].visionPair&&!verifiedProjector(store,path.join(componentDir(dir,p.parts[0]),p.parts[0].visionPair.model)))return false;
    if(p.kind==='gguf')return existsSync(store.setting<Record<string,string>>('task-llama-servers',{})[componentDir(dir,p.parts[0])]??'')&&inv.settings().modelRoots.includes(componentDir(dir,p.parts[0]));
    if(!existsSync(path.join(dir,'.workbench-envs',p.family!,'bin/python'))||!existsSync(path.join(dir,'.workbench-envs',p.family!,'.workbench-ready')))return false;
    return p.kind!=='recipe'||p.recipes!.every(id=>store.setting<{id:string;path:string}[]>('installed-recipes',[]).some(m=>m.id===id&&m.path===componentDir(dir,p.parts[0])));
  }
- async function snapshot(){
-   const directory=studioLibrary(store);
-   return {directory,install,tasks:(await plans()).map(p=>({id:p.id,name:p.name,group:p.group,description:p.description,bytes:p.bytes,runtime:p.runtime,
-     runtimeSpace:runtimeSpace(p),ramBytes:p.ramBytes,budgetBytes:p.budgetBytes,fits:p.fits,licenses:p.licenses,destination:directory,ready:ready(p,directory),
-     installed:ready(p,store.setting('task-library:'+p.id,directory)),
+ function describe(p:TaskPlan,directory:string):SetupTask{
+   const current=ready(p,directory);
+   const old=store.setting('task-library:'+p.id,directory);
+   const parts=components(p,directory);
+   return {id:p.id,name:p.name,group:p.group,description:p.description,bytes:p.bytes,runtime:p.runtime,
+     runtimeSpace:runtimeSpace(p),runtimeKey:p.family??p.runtime,components:parts,
+     ramBytes:p.ramBytes,budgetBytes:p.budgetBytes,fits:p.fits,licenses:p.licenses,destination:directory,ready:current,
+     installed:old===directory?current:ready(p,old),
+     onDisk:p.kind==='recipe' && p.parts.every(part=>componentFilesPresent(directory,part)),
      vision:!!p.parts[0]?.visionPair,
-     binding:p.kind==='gguf'?inv.models.find(m=>m.available&&m.path.startsWith(componentDir(directory,p.parts[0])+path.sep))?.id:p.id==='draw:flux3'?'drawthings:flux3-klein-distilled:image.generate':p.id}))};
+     binding:p.kind==='gguf'?inv.models.find(m=>m.available&&m.path.startsWith(componentDir(directory,p.parts[0])+path.sep))?.id:p.id==='draw:flux3'?'drawthings:flux3-klein-distilled:image.generate':p.id};
+ }
+ function snapshot():SetupResponse{
+   const directory=studioLibrary(store);
+   return {directory,install,batch,freeBytes:freeSpace(directory),memoryBytes:os.totalmem(),tasks:plans().map(p=>describe(p,directory))};
  }
  async function provision(p:TaskPlan,job:Install,token:string|undefined,signal:AbortSignal){
    const phase=(s:string)=>{signal.throwIfAborted();job.phase=s;job.file='';save()};
@@ -209,11 +249,69 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
    job.state='ready';job.phase='Ready to use';job.file='';job.received=job.total;
    }finally{lock.close()}
  }
- app.get(base,snapshot);
+ app.get(base,async()=>snapshot());
  app.post(base+'/directory',async r=>{
    const q=z.object({directory:z.string().min(1).max(8192)}).strict().parse(r.body);
    if(controller||starting)throw new Fault('INSTALL_BUSY','Finish or cancel the current setup before changing drive.',409);
    const dir=libraryDestination(q.directory);store.set('studio-library',dir);return snapshot();
+ });
+ function startJob(p:TaskPlan,directory:string,token:string|undefined,signal:AbortSignal) {
+   const job:Install={id:randomUUID(),task:p.id,directory,state:'installing',phase:'Starting setup',file:'',received:0,total:p.bytes,error:''};
+   install=job;
+   save();
+   return provision(p,job,token,signal).catch(e=>{
+     job.state=signal.aborted?'cancelled':e instanceof Fault&&e.code==='PUBLISHER_ACCESS'?'access':'failed';
+     const message=String(e.message??e);
+     job.error=signal.aborted?'Setup cancelled. Retry in this folder to reuse downloaded files.':(token?message.replaceAll(token,'[redacted]'):message).slice(-1000);
+     job.phase=job.state==='access'?'Publisher approval needed':job.state==='cancelled'?'Cancelled':'Setup failed';
+   }).finally(save);
+ }
+ // Avoid scanning the entire library on each progress poll.
+ app.get(base+'/batch',async()=>({batch,install}));
+ app.post(base+'/batch',async r=>{
+   const q=z.object({
+     tasks:z.array(z.string().min(1).max(256)).min(1).max(128),
+     directory:z.string().min(1).max(8192),accepted:z.boolean(),verify:z.boolean().default(true),
+     token:z.string().trim().min(1).max(16384).regex(/^\S+$/).optional(),
+   }).strict().parse(r.body);
+   if(controller||starting||store.setting<{state:string}|null>('offline-library-scan',null)?.state==='scanning')
+     throw new Fault('INSTALL_BUSY','Finish or cancel the current setup or library check first.',409);
+   if(!q.accepted)throw new Fault('LICENSE_REQUIRED','Review the publisher terms before starting.');
+   const directory=studioLibrary(store);
+   if(q.directory!==directory)throw new Fault('DRIVE_CHANGED','The library changed. Refresh and review the new location.',409);
+   const byId=new Map(plans().map(p=>[p.id,p]));
+   const selected=[...new Set(q.tasks)].map(id=>{
+     const plan=byId.get(id);
+     if(!plan)throw new Fault('UNKNOWN_TASK','Choose a task listed in setup.');
+     return describe(plan,directory);
+   });
+   const work:InstallBatch={id:randomUUID(),directory,state:'installing',verify:q.verify,items:selected.map(t=>{
+     if(t.ready)return {id:t.id,state:'existing'};
+     if(!t.fits)return {id:t.id,state:'incompatible',detail:'Exceeds the memory budget on this Mac.'};
+     if(!q.token&&t.licenses.some(l=>l.gated))return {id:t.id,state:'access',detail:'Request publisher access and add a Hugging Face read token.'};
+     return {id:t.id,state:'waiting'};
+   })};
+   const pending=selected.filter((_,i)=>work.items[i].state==='waiting');
+   const free=freeSpace(directory);
+   if(free===null)throw new Fault('DRIVE_MISSING','Reconnect the selected drive or choose a different library.',409);
+   if(estimateSetup(pending).required>free)throw new Fault('DISK_UNAVAILABLE','There is not enough space on this drive. Choose fewer tasks or another folder.',409);
+   const ctrl=new AbortController();
+   const {signal}=ctrl;
+   batch=work;
+   saveBatch();
+   controller=ctrl;
+   running=runBatch(work,signal,saveBatch,async item=>{
+     await startJob(byId.get(item.id)!,directory,q.token,signal);
+     if(install?.state!=='ready')throw new Fault(install?.state==='access'?'PUBLISHER_ACCESS':'SETUP_FAILED',install?.error||'Setup stopped.');
+   },checkOutput?id=>checkOutput(byId.get(id)!,directory,signal):undefined)
+     .finally(()=>{controller=undefined;running=undefined;saveBatch()});
+   return {batch,install};
+ });
+ app.post(base+'/batch/cancel',async r=>{
+   const {id}=z.object({id:z.string().uuid()}).strict().parse(r.body);
+   if(batch?.id!==id||batch.state!=='installing')throw new Fault('INSTALL_MISSING','This batch is no longer active.',404);
+   controller?.abort();
+   return {requested:true};
  });
  app.post(base+'/start',async r=>{
    if(store.setting<{state:string}|null>('offline-library-scan',null)?.state==='scanning')throw new Fault('INSTALL_BUSY','Finish or cancel the active library verification before setup.',409);
@@ -226,17 +324,13 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
      if(!p.fits)throw new Fault('MODEL_TOO_LARGE','This task exceeds the memory budget on this Mac. Choose a smaller model.',409);
      if(p.licenses.length&&!q.accepted)throw new Fault('LICENSE_REQUIRED','Review the publisher terms before starting.');
      const directory=studioLibrary(store);
-     const job:Install={id:randomUUID(),task:p.id,directory,state:'installing',phase:'Starting setup',file:'',received:0,total:p.bytes,error:''};
-     install=job;save();const ctrl=new AbortController();controller=ctrl;
-     running=provision(p,job,q.token,ctrl.signal).catch(e=>{
-       job.state=ctrl.signal.aborted?'cancelled':e instanceof Fault&&e.code==='PUBLISHER_ACCESS'?'access':'failed';
-       job.error=ctrl.signal.aborted?'Setup cancelled. Retry in this folder to reuse downloaded files.':String(e.message??e).slice(-1400);
-       job.phase=job.state==='access'?'Publisher approval needed':job.state==='cancelled'?'Cancelled':'Setup failed';
-     }).finally(()=>{controller=undefined;running=undefined;save()});
-     return job;
+     const ctrl=new AbortController();controller=ctrl;
+     running=startJob(p,directory,q.token,ctrl.signal).finally(()=>{controller=undefined;running=undefined});
+     return install;
    }finally{starting=false}
  });
  app.post(base+'/cancel',r=>{const {id}=z.object({id:z.string().uuid()}).strict().parse(r.body);
+   if(batch?.state==='installing')throw new Fault('INSTALL_BUSY','Stop the batch in Quick install.',409);
    if(install?.id!==id)throw new Fault('INSTALL_MISSING','This install is no longer active.',404);
    controller?.abort();return {requested:true};
  });

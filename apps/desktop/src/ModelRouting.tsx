@@ -6,9 +6,9 @@ import {errMsg, type Model, type Job, type Profile} from './types';
 import {ErrorNote, SkeletonList, useToast} from './ui';
 
 export function ProfilePicker({profile,setProfile,pinned}:{profile:Profile;setProfile:(v:Profile)=>void;pinned:boolean}) {
-  return <label className="wb-row" style={{gap:6,fontSize:12,color:'var(--ink-2)'}}>
+  return <label className="wb-row" style={{gap:6,fontSize: 'var(--text-meta)',color:'var(--ink-2)'}}>
     <span>Profile</span>
-    <select className="wb-select" style={{width:'auto',padding:'4px 9px',fontSize:12.25}}
+    <select className="wb-select" style={{width:'auto',padding:'4px 9px',fontSize: 'var(--text-small)'}}
       value={pinned?'manual':profile} disabled={pinned} onChange={e=>setProfile(e.target.value as Profile)} aria-label="Routing profile">
       {Object.entries(modeLabels).filter(([key])=>key!=='manual'||pinned).map(([key,label])=>
         <option key={key} value={key}>{label}</option>)}

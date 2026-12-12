@@ -2093,5 +2093,148 @@
       "model": "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
       "projector": "mmproj-Qwen4-35B-A3B-Q8_0.gguf"
     }
+  },
+  "lmstudio-community/Qwen3.5-0.8B-MLX-8bit": {
+    "repo": "lmstudio-community/Qwen3.5-0.8B-MLX-8bit",
+    "revision": "fa4d67745b8dd7aa98c080695f57e7e2c7507132",
+    "gated": false,
+    "license": "apache-2.0",
+    "bytes": 1027984634,
+    "files": [
+      {
+        "name": "README.md",
+        "bytes": 2265,
+        "gitBlob": "b11ca1a175b9d46c8c9a5a557f9294acb037580c"
+      },
+      {
+        "name": "chat_template.jinja",
+        "bytes": 7755,
+        "gitBlob": "0ef09f214eaa6d9bca297988afc1454b5827b2c7"
+      },
+      {
+        "name": "config.json",
+        "bytes": 3112,
+        "gitBlob": "9bb95955e9161e75b13366fc2e367934f87c108e"
+      },
+      {
+        "name": "model.safetensors",
+        "bytes": 1001176992,
+        "sha256": "a572e239df2e9fec91e47c6809aa09b2bd8a16ccd378671bad4f25d972ba55f8"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 71474,
+        "gitBlob": "f75d94dbe4b9fe6b0366e825b79ac5a3c676e613"
+      },
+      {
+        "name": "preprocessor_config.json",
+        "bytes": 390,
+        "gitBlob": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64"
+      },
+      {
+        "name": "processor_config.json",
+        "bytes": 991,
+        "gitBlob": "8f29fe38a79a9d8367009ebebd25c35b1f3c4e40"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 19989325,
+        "sha256": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"
+      },
+      {
+        "name": "tokenizer_config.json",
+        "bytes": 9186,
+        "gitBlob": "d9ac7ad4eef21ba924f7022780dc67a6c0447f0d"
+      },
+      {
+        "name": "video_preprocessor_config.json",
+        "bytes": 385,
+        "gitBlob": "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe"
+      },
+      {
+        "name": "vocab.json",
+        "bytes": 6722759,
+        "gitBlob": "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176"
+      }
+    ]
+  },
+  "mlx-community/MiniMax-Music3-bf16": {
+    "repo": "mlx-community/MiniMax-Music3-bf16",
+    "revision": "83a5f2d365673689df5c8f36e21e108751fd92ea",
+    "license": "minimax-music3-community-license",
+    "files": [
+      {
+        "name": "LICENSE",
+        "bytes": 7373,
+        "gitBlob": "6df669dd190b8a36bc0829b604ce186ee0a1a357"
+      },
+      {
+        "name": "README.md",
+        "bytes": 3897,
+        "gitBlob": "841378ab904e5a97fbff2f2438ce5be3af95058a"
+      },
+      {
+        "name": "config.json",
+        "bytes": 1404,
+        "gitBlob": "63610aceef1609582ae15bb3493ef22b5a078918"
+      },
+      {
+        "name": "model-00001-of-00006.safetensors",
+        "bytes": 5295999536,
+        "sha256": "4dd1cf1ad7655c464384b04974cac314cb90f6ac0d0c2dd3e43b34981cc7f386"
+      },
+      {
+        "name": "model-00002-of-00006.safetensors",
+        "bytes": 5301856783,
+        "sha256": "3b915b7e58b5a3ece522b9a7faf8a49ed6713bc4e06665b500c4968cc97dc772"
+      },
+      {
+        "name": "model-00003-of-00006.safetensors",
+        "bytes": 4932746826,
+        "sha256": "b830d6d901b5d7b1c25f6e7408e85d905938a7feab94dbfa2cf00d6374b68039"
+      },
+      {
+        "name": "model-00004-of-00006.safetensors",
+        "bytes": 5305618097,
+        "sha256": "f6d5ac9485452af285a61b87d2ec3c1105bdfa300390d1ac94c51fe176b9a3c2"
+      },
+      {
+        "name": "model-00005-of-00006.safetensors",
+        "bytes": 5354074472,
+        "sha256": "138fc0f93deb3a1b18386b737a9cad44ba5bf299835f622951c3a8c30d1f649e"
+      },
+      {
+        "name": "model-00006-of-00006.safetensors",
+        "bytes": 2315753430,
+        "sha256": "5e9da4b2442d52f4f26ec39890a0d301210ccce3eebbc06a4da92ae7628951c7"
+      },
+      {
+        "name": "model.safetensors.index.json",
+        "bytes": 94446,
+        "gitBlob": "7fe81b278172bec435d9d12d0ab16b4ada05c636"
+      },
+      {
+        "name": "scheduler/scheduler_config.json",
+        "bytes": 483,
+        "gitBlob": "8acb48912e92c0adc83fb427d1e5f0944f4d866a"
+      },
+      {
+        "name": "tokenizer/chat_template.jinja",
+        "bytes": 4168,
+        "gitBlob": "01be9b307daa2d425f7c168c9fb145a286e0afb4"
+      },
+      {
+        "name": "tokenizer/tokenizer.json",
+        "bytes": 11423801,
+        "sha256": "b1537fa9e59a537276ecbc2e12d0438edff635a1f4a4948e679774b5feb3e610"
+      },
+      {
+        "name": "tokenizer/tokenizer_config.json",
+        "bytes": 377,
+        "gitBlob": "9158804bfff9329ed49a867d691553315871282d"
+      }
+    ],
+    "bytes": 28517585093,
+    "gated": false
   }
 }

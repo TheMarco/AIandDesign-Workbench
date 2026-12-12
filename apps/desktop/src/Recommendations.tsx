@@ -105,7 +105,7 @@ export function Recommendations({ refresh }: { refresh?: string }) {
                     <span>{preferred ? 'Preferred' : 'Use for chat'}</span>
                   </button>
                 </div>
-                <div className="wb-row wb-tabular" style={{ gap: 14, fontSize: 12.25, color: 'var(--ink-2)' }}>
+                <div className="wb-row wb-tabular" style={{ gap: 14, fontSize: 'var(--text-small)', color: 'var(--ink-2)' }}>
                   <span>
                     <strong style={{ color: 'var(--ink)' }}>{pct}%</strong> exact matches
                   </span>
@@ -170,7 +170,7 @@ export function BlindReview({ job }: { job: any }) {
               style={isWinner ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px var(--accent-soft)' } : undefined}
             >
               <div className="wb-row-between">
-                <strong style={{ fontSize: 13.5 }}>
+                <strong>
                   {revealed ? friendlyModelName(r.model) : `Answer ${i + 1}`}
                 </strong>
                 {isWinner && <span className="wb-badge accent">Selected</span>}

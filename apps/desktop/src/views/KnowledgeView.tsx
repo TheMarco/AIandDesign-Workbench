@@ -127,7 +127,7 @@ export function KnowledgeView(): React.JSX.Element {
                 <span>Indexed folders</span>
               </h2>
               <p className="wb-section-desc">
-                Grant specific project or document folders for local retrieval and scoped coding worktrees.
+                Choose which folders the workbench can search or use for coding.
               </p>
             </div>
             <button
@@ -145,7 +145,7 @@ export function KnowledgeView(): React.JSX.Element {
 
           {answer && (
             <div className="wb-card wb-stack-sm">
-              <div className="wb-section-title" style={{ fontSize: 13 }}>Grounded answer</div>
+              <div className="wb-section-title">Grounded answer</div>
               <JobFeedback job={answer} markdown />
             </div>
           )}
@@ -155,18 +155,8 @@ export function KnowledgeView(): React.JSX.Element {
           ) : sources.length === 0 ? (
             <Empty
               icon={<FolderPlus size={20} />}
-              title="No workspace folders indexed"
-              text="Add a specific project or notes directory to search it locally and ground answers with citations."
-              action={
-                <button
-                  type="button"
-                  className="wb-btn wb-btn-secondary wb-btn-sm"
-                  disabled={busy}
-                  onClick={() => void add()}
-                >
-                  Add folder…
-                </button>
-              }
+              title="No folders indexed yet"
+              text="Add a folder to search your files locally and get answers with citations."
             />
           ) : (
             <ul className="wb-list">
@@ -175,17 +165,17 @@ export function KnowledgeView(): React.JSX.Element {
                   <div className="wb-row-between">
                     <div style={{ minWidth: 0 }}>
                       <div className="wb-row" style={{ gap: 8 }}>
-                        <strong style={{ fontSize: 14 }}>{basenameOf(s.path)}</strong>
+                        <strong>{basenameOf(s.path)}</strong>
                         <span className="wb-badge wb-tabular">{s.files} files</span>
                       </div>
                       <div
                         className="wb-mono wb-muted"
-                        style={{ fontSize: 11.75, marginTop: 3, wordBreak: 'break-all' }}
+                        style={{ fontSize: 'var(--text-meta)', marginTop: 3, wordBreak: 'break-all' }}
                       >
                         {s.path}
                       </div>
                     </div>
-                    <time className="wb-muted" style={{ fontSize: 11.5 }} dateTime={s.updated}>
+                    <time className="wb-muted" style={{ fontSize: 'var(--text-meta)' }} dateTime={s.updated}>
                       {fmtDate(s.updated)}
                     </time>
                   </div>
@@ -295,7 +285,7 @@ export function KnowledgeView(): React.JSX.Element {
           <ol className="wb-list">
             {hits.map((h) => (
               <li key={h.hash} className="wb-card wb-stack-sm" style={{ padding: 11 }}>
-                <div className="wb-mono" style={{ fontSize: 11.75, fontWeight: 600, color: 'var(--accent)', wordBreak: 'break-all' }}>
+                <div className="wb-mono" style={{ fontSize: 'var(--text-meta)', fontWeight: 600, color: 'var(--accent)', wordBreak: 'break-all' }}>
                   {h.path}:{h.line}
                 </div>
                 <pre className="wb-output" style={{ maxHeight: 140, padding: '8px 10px' }}>

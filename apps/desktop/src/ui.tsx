@@ -13,6 +13,39 @@ import { RunActivity } from './RunActivity';
 import { MediaOutput } from './MediaOutput';
 import { assetOf, copyText, type Job } from './types';
 
+// Tab enters the active choice. Arrow keys move and select within the group.
+export function navigateChoices(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.altKey || event.metaKey || event.ctrlKey) return;
+  const choices = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
+    'button[role="radio"]:enabled, button[role="tab"]:enabled',
+  ));
+  const index = choices.findIndex((choice) => choice === event.target);
+  if (index < 0) return;
+
+  let next: number;
+  switch (event.key) {
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      next = (index + choices.length - 1) % choices.length;
+      break;
+    case 'ArrowRight':
+    case 'ArrowDown':
+      next = (index + 1) % choices.length;
+      break;
+    case 'Home':
+      next = 0;
+      break;
+    case 'End':
+      next = choices.length - 1;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  choices[next].focus();
+  choices[next].click();
+}
+
 // ---- Safe Markdown renderer for untrusted model outputs ----
 function escapeHtml(raw: string): string {
   return raw

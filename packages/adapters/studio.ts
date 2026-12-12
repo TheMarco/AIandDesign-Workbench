@@ -17,6 +17,16 @@ export type DrawPackageFile={name:string;bytes:number;sha256:string};
 export const drawPackages=():Record<string,DrawPackageFile[]>=>JSON.parse(readFileSync(path.join(resourceDir(),'recipes/draw-packages.json'),'utf8'));
 export const studioLibrary=(store:Store)=>store.setting('studio-library',defaultModelDirectory());
 export const componentDir=(library:string,p:Publisher)=>path.join(library,p.repo.replaceAll('/','--')+'-'+p.revision.slice(0,12));
+// Inventory is a presence check. Setup still verifies every publisher hash before registration.
+export function componentFilesPresent(library:string,p:Publisher){
+ const dir=componentDir(library,p);
+ try{
+   return p.files.length>0 && p.files.every(f=>{
+     const file=lstatSync(path.join(dir,f.name),{throwIfNoEntry:false});
+     return file?.isFile() && file.size===f.bytes;
+   });
+ }catch{return false} // A removable drive can disappear during a refresh.
+}
 export function drawLocation(store:Store,library:string){
  const bound=store.setting<{bin:string;dir:string}|null>('draw-things',null);
  const local=path.join(library,'.workbench-envs','draw-things-cli');

@@ -84,8 +84,8 @@ export function StorageControls() {
       {directory && (
         <div className="wb-row-between" style={{ padding: '9px 12px', borderRadius: 'var(--radius-md)', background: 'var(--bg-recessed)', border: '1px solid var(--border)' }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, color: 'var(--ink-3)', fontWeight: 600 }}>Active library directory</div>
-            <div className="wb-mono" style={{ fontSize: 12.25, wordBreak: 'break-all' }}>{directory}</div>
+            <div style={{ fontSize: 'var(--text-meta)', color: 'var(--ink-3)', fontWeight: 600 }}>Active library directory</div>
+            <div className="wb-mono" style={{ fontSize: 'var(--text-small)', wordBreak: 'break-all' }}>{directory}</div>
           </div>
           <CopyButton text={directory} label="Copy path" size="xs" />
         </div>

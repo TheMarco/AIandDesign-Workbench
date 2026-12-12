@@ -282,7 +282,7 @@ export function DecisionsView({initialBinding}:{initialBinding?:string}): React.
           <>
             {distribution && (
               <div className="wb-dist-bars" aria-label="Adapter probability distribution">
-                <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-3)', marginBottom: 2 }}>
+                <div style={{ fontSize: 'var(--text-meta)', fontWeight: 600, color: 'var(--ink-3)', marginBottom: 2 }}>
                   Adapter probability distribution
                 </div>
                 {distribution.map((item) => {

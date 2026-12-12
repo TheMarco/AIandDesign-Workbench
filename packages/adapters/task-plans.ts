@@ -12,6 +12,8 @@ export type TaskPlan={id:string;name:string;group:string;description:string;kind
  runtime:string;family?:string;recipes?:string[];parts:Publisher[];native?:NativeFile[];licenses:Terms[];bytes:number;ramBytes:number;budgetBytes:number;fits:boolean};
 
 const recipeNames:Record<string,string>={
+ 'text.mlx-lm':'Chat with Qwen3.5 0.8B using MLX',
+ 'audio.minimax-music3':'Compose music with MiniMax Music 3',
  'image.flux2-klein4.generate':'Create and edit images with FLUX.2 Klein','image.zimage-turbo.generate':'Create images with Z-Image Turbo',
  'audio.kokoro-82m':'Read text aloud with Kokoro','audio.qwen3-tts-customvoice':'Generate speech with Qwen3-TTS',
  'audio.whisper-large-v3-turbo':'Transcribe speech with Whisper','audio.qwen2-audio-7b':'Ask questions about a recording',
@@ -45,7 +47,7 @@ export function taskPlans(host:Pick<Snapshot,'total'|'available'>,policy:MemoryP
  for(const [id,name] of Object.entries(recipeNames)){
    const r=recipes.find(r=>r.id===id);if(!r)throw Error('Missing curated recipe '+id);
    const family=id==='audio.kokoro-82m'?'kokoro':workerFamily(operationFor(r),id);
-   add({id,kind:'recipe',name,group:family==='image'?'Image and video':'Audio',runtime:family==='image'?'MFLUX':family==='acestep'?'ACE-Step (MLX)':'MLX Audio',family,parts:[entries[r.source.weights!]],recipes:recipes.filter(s=>s.source.weights===r.source.weights).map(s=>s.id)});
+   add({id,kind:'recipe',name,group:family==='mlx_text'?'Chat and code':family==='image'?'Image and video':'Audio',runtime:family==='mlx_text'?'MLX':family==='image'?'MFLUX':family==='acestep'?'ACE-Step (MLX)':'MLX Audio',family,parts:[entries[r.source.weights!]],recipes:recipes.filter(s=>s.source.weights===r.source.weights).map(s=>s.id)});
  }
  add({id:'draw:flux3',kind:'draw',name:'Create and edit images with FLUX.3 Klein',group:'Image and video',runtime:'Draw Things',parts:[],native:drawManifest().files,licenses:[nativeTerms.flux3],ramBytes:16*GiB});
  for(const t of studioTools()){

@@ -1,10 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
+export type TextSize = 'default' | 'large' | 'larger';
 export type WorkspaceMode = 'standard' | 'power';
 
 const STORAGE_KEY = 'workbench-color-scheme';
+const TEXT_SIZE_KEY = 'workbench-text-size';
 const MODE_KEY = 'workbench-ui-mode';
+
+function readTextSize(): TextSize {
+  try {
+    const size = localStorage.getItem(TEXT_SIZE_KEY);
+    if (size === 'large' || size === 'larger') return size;
+  } catch {
+    /* Use the default in private browser sessions. */
+  }
+  return 'default';
+}
 
 function readStoredPreference(): ThemePreference {
   try {
@@ -46,12 +58,24 @@ export function applyThemePreference(pref: ThemePreference): void {
 }
 
 export function initTheme(): void {
+  document.documentElement.dataset.textSize = readTextSize();
   applyThemePreference(readStoredPreference());
 }
 
 export function useTheme() {
+  const [textSize, setTextSizeState] = useState<TextSize>(readTextSize);
   const [preference, setPreferenceState] = useState<ThemePreference>(readStoredPreference);
   const [systemScheme, setSystemScheme] = useState<'light' | 'dark'>(getSystemScheme);
+
+  const setTextSize = (size: TextSize) => {
+    setTextSizeState(size);
+    document.documentElement.dataset.textSize = size;
+    try {
+      localStorage.setItem(TEXT_SIZE_KEY, size);
+    } catch {
+      /* Keep the in-memory selection. */
+    }
+  };
 
   const setPreference = useCallback((next: ThemePreference) => {
     setPreferenceState(next);
@@ -89,6 +113,11 @@ export function useTheme() {
     };
     mq.addEventListener('change', onChange);
     const onStorage = (e: StorageEvent) => {
+      if (e.key === TEXT_SIZE_KEY) {
+        const size = readTextSize();
+        setTextSizeState(size);
+        document.documentElement.dataset.textSize = size;
+      }
       if (e.key === STORAGE_KEY) {
         const next = readStoredPreference();
         setPreferenceState(next);
@@ -103,7 +132,7 @@ export function useTheme() {
   }, []);
 
   const resolved: 'light' | 'dark' = preference === 'system' ? systemScheme : preference;
-  return { preference, setPreference, resolved, systemScheme, toggleQuick };
+  return { preference, setPreference, resolved, systemScheme, toggleQuick, textSize, setTextSize };
 }
 
 // ---- Standard vs. Power User Progressive Disclosure Context ----

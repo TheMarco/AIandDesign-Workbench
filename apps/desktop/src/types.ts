@@ -145,6 +145,7 @@ export interface AssetRec {
 
 export interface Recipe {
   id: string;
+  taskId?: string;
   name: string;
   operation: string;
   status: string;

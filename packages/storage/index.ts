@@ -63,6 +63,9 @@ export class Store {
     const version=this.db.pragma('user_version',{simple:true});
     if(version===0)this.db.transaction(()=>this.db.exec(schema))();else if(version!==1 && version!==2)throw new Fault('UNSUPPORTED_SCHEMA','This database needs a newer workbench.');
     if(version===0||version===1)this.db.transaction(()=>this.db.exec(`CREATE TABLE branch_turns(session TEXT NOT NULL REFERENCES sessions(id),position INTEGER NOT NULL,job TEXT NOT NULL REFERENCES jobs(id),PRIMARY KEY(session,position)); PRAGMA user_version=2;`))();
+    // A job can also be a chat turn, branch ancestor or submission receipt.
+    // Keep Activity membership separate from the lifetime of that shared record.
+    this.db.exec('CREATE TABLE IF NOT EXISTS deleted_activity(job TEXT PRIMARY KEY NOT NULL REFERENCES jobs(id) ON DELETE CASCADE)');
     mkdirSync(path.join(dir,'artifacts'),{recursive:true,mode:0o700});
     const interrupted=this.db.prepare("SELECT id FROM jobs WHERE state NOT IN ('cancelled','completed','failed','interrupted')").all() as {id:string}[];
     this.db.transaction(()=>{for(const {id} of interrupted)this.change(id,'interrupted','Recovery','Coordinator exited before completion. Inspect effects before retrying.');})();
@@ -82,10 +85,31 @@ export class Store {
     })();
   }
   get(id:string){const r=this.db.prepare('SELECT '+fields+' FROM jobs WHERE id=?').get(id) as Row|undefined;if(!r)throw new Fault('JOB_MISSING','Run does not exist.',404);return job(r)}
-  jobs(){return (this.db.prepare("SELECT "+fields+" FROM jobs WHERE state IN ('queued','running','cancelling') OR id IN (SELECT id FROM jobs ORDER BY rowid DESC LIMIT 200) ORDER BY rowid DESC").all() as Row[]).map(job)}
+  jobs(){
+    return (this.db.prepare(`SELECT ${fields} FROM jobs WHERE state IN ('queued','running','cancelling')
+      OR id IN (SELECT id FROM jobs WHERE id NOT IN (SELECT job FROM deleted_activity) ORDER BY rowid DESC LIMIT 200)
+      ORDER BY rowid DESC`).all() as Row[]).map(job);
+  }
   olderJobs(before:string){
     this.get(before);
-    return (this.db.prepare('SELECT '+fields+' FROM jobs WHERE rowid < (SELECT rowid FROM jobs WHERE id=?) ORDER BY rowid DESC LIMIT 200').all(before) as Row[]).map(job);
+    return (this.db.prepare(`SELECT ${fields} FROM jobs WHERE rowid < (SELECT rowid FROM jobs WHERE id=?)
+      AND id NOT IN (SELECT job FROM deleted_activity) ORDER BY rowid DESC LIMIT 200`).all(before) as Row[]).map(job);
+  }
+  deleteActivity(ids:string[]){
+    const read=this.db.prepare('SELECT state FROM jobs WHERE id=?');
+    const remove=this.db.prepare('INSERT INTO deleted_activity(job) VALUES (?) ON CONFLICT(job) DO NOTHING');
+    return this.db.transaction(()=>{
+      let deleted=0;
+      for(const id of ids){
+        const row=read.get(id) as {state:string}|undefined;
+        if(!row)throw new Fault('JOB_MISSING','Run does not exist.',404);
+        if(!['completed','failed','cancelled','interrupted'].includes(row.state)){
+          throw new Fault('JOB_ACTIVE','Stop the run or wait for it to finish before deleting it from Activity.',409);
+        }
+        deleted+=remove.run(id).changes;
+      }
+      return {deleted};
+    })();
   }
   jobCounts(){return this.db.prepare("SELECT COUNT(CASE WHEN state='queued' THEN 1 END) queued, COUNT(CASE WHEN state IN ('running','cancelling') THEN 1 END) active FROM jobs WHERE state IN ('queued','running','cancelling')").get() as {queued:number;active:number}}
   originalRequest(id:string){

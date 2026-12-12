@@ -282,12 +282,12 @@ function LmTokenControl(): React.JSX.Element {
 
 function recipeTone(status: string): 'ok' | 'warn' | 'bad' | '' {
   if (status === 'verified' || status === 'ready') return 'ok';
-  if (status === 'registered') return 'warn';
+  if (status === 'registered' || status === 'on disk') return 'warn';
   if (status === 'blocked') return 'bad';
   return '';
 }
 
-export function ConnectionsView({ onChanged }: { onChanged: () => void }): React.JSX.Element {
+export function ConnectionsView({ onChanged, onTask }: { onChanged: () => void; onTask: (id: string) => void }): React.JSX.Element {
   const [models, setModels] = useState<Model[] | null>(null);
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
   const [recipeFilter, setRecipeFilter] = useState<'all' | 'ready' | 'missing'>('all');
@@ -345,7 +345,7 @@ export function ConnectionsView({ onChanged }: { onChanged: () => void }): React
           <span className="wb-badge ok">
             <LockSimple size={12} weight="bold" /> Local runtimes only
           </span>
-          <span className="wb-muted" style={{ fontSize: 12.5 }}>
+          <span className="wb-muted wb-text-small">
             {models
               ? `${models.filter((m) => m.available).length} of ${models.length} models available across ${byRuntime.size} runtimes.`
               : 'Checking local runtimes…'}
@@ -369,14 +369,14 @@ export function ConnectionsView({ onChanged }: { onChanged: () => void }): React
           {Array.from(byRuntime.entries()).map(([runtime, stats]) => (
             <div key={runtime} className="wb-card wb-stack-sm">
               <div className="wb-row-between">
-                <strong style={{ fontSize: 13.5 }}>{runtime}</strong>
+                <strong>{runtime}</strong>
                 {stats.available > 0 ? (
                   <CheckCircle size={15} weight="fill" style={{ color: 'var(--ok)' }} />
                 ) : (
                   <WarningCircle size={15} weight="fill" style={{ color: 'var(--warn)' }} />
                 )}
               </div>
-              <div className="wb-muted wb-tabular" style={{ fontSize: 12 }}>
+              <div className="wb-muted wb-tabular" style={{ fontSize: 'var(--text-meta)' }}>
                 {stats.available}/{stats.total} available · {stats.loaded} loaded
               </div>
             </div>
@@ -392,7 +392,7 @@ export function ConnectionsView({ onChanged }: { onChanged: () => void }): React
               <span>Recipes</span>
             </h2>
             <p className="wb-section-desc">
-              Configured local pipelines and media engines available to Workbench operations.
+              Each recipe pairs a model with a runtime. Several recipes can do the same job.
             </p>
           </div>
           {recipes && (
@@ -407,7 +407,7 @@ export function ConnectionsView({ onChanged }: { onChanged: () => void }): React
                   ],
                   [
                     'missing',
-                    'Not installed',
+                    'Needs setup',
                     recipes.filter((r) => !['verified', 'ready', 'registered'].includes(r.status)).length,
                   ],
                 ] as const
@@ -446,17 +446,23 @@ export function ConnectionsView({ onChanged }: { onChanged: () => void }): React
               .map((r) => (
                 <div key={r.id} className="wb-card wb-stack-sm">
                   <div className="wb-row-between" style={{ alignItems: 'flex-start' }}>
-                    <strong style={{ fontSize: 13.5 }}>{r.name}</strong>
-                    <span className={`wb-badge ${recipeTone(r.status)}`}>{r.status}</span>
+                    <strong>{r.name}</strong>
+                    <span className={`wb-badge ${recipeTone(r.status)}`}>{r.status === 'on disk' ? 'On disk' : r.status}</span>
                   </div>
                   <div className="wb-row" style={{ gap: 6 }}>
-                    <span className="wb-badge wb-mono" style={{ fontSize: 11 }}>{r.operation}</span>
-                    <span className="wb-muted" style={{ fontSize: 11.75, wordBreak: 'break-all' }}>
+                    <span className="wb-badge wb-mono">{r.operation}</span>
+                    <span className="wb-muted" style={{ fontSize: 'var(--text-meta)', wordBreak: 'break-all' }}>
                       {r.source}
                     </span>
                   </div>
                   {r.reason && (
-                    <p style={{ margin: 0, fontSize: 12.25, color: 'var(--ink-2)' }}>{r.reason}</p>
+                    <p style={{ margin: 0, fontSize: 'var(--text-small)', color: 'var(--ink-2)' }}>{r.reason}</p>
+                  )}
+                  {r.taskId && (
+                    <button type="button" className="wb-btn wb-btn-secondary wb-btn-sm"
+                      style={{ alignSelf: 'flex-start' }} onClick={() => onTask(r.taskId!)}>
+                      Finish setup…
+                    </button>
                   )}
                 </div>
               ))}

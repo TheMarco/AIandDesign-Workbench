@@ -20,12 +20,13 @@ import { api, chooseDirectory } from '../api';
 import { ModelRoutingSettings } from '../ModelRouting';
 import { StorageControls } from '../StorageControls';
 import {
-  useTheme,
+  type useTheme,
+  type TextSize,
   useWorkspaceMode,
   type ThemePreference,
   type WorkspaceMode,
 } from '../theme';
-import { CopyButton, ErrorNote, SkeletonList, StatusNotice, useToast } from '../ui';
+import { CopyButton, ErrorNote, navigateChoices, SkeletonList, StatusNotice, useToast } from '../ui';
 import { errMsg, type Model, type Settings } from '../types';
 import { OutputLimitField, parseOutputLimit } from '../OutputLimitField';
 import { DEFAULT_OUTPUT_TOKENS } from '../../../../packages/contracts/output-limit';
@@ -39,13 +40,13 @@ function WorkspaceModeSection(): React.JSX.Element {
     {
       id: 'standard',
       label: 'Standard',
-      sub: 'Calm, focused interface for chat, media creation, folders, and models. Advanced knobs stay tucked away until needed.',
+      sub: 'Chat, create media, search folders, and manage local models.',
       icon: <Sparkle size={16} />,
     },
     {
       id: 'power',
       label: 'Power User',
-      sub: 'Shows the live top telemetry bar, Lab tools (Decisions, Workflows, Evaluations, Connections), route previews, and JSON metadata.',
+      sub: 'Add live system stats, Lab tools, routing previews, and raw model data.',
       icon: <Wrench size={16} />,
     },
   ];
@@ -56,20 +57,21 @@ function WorkspaceModeSection(): React.JSX.Element {
         <div>
           <h2 className="wb-section-title">
             <Sparkle size={16} />
-            <span>Workspace simplicity</span>
+            <span>Workspace mode</span>
           </h2>
           <p className="wb-section-desc">
-            Choose how much detail is shown upfront. Every feature remains reachable anytime via ⌘K.
+            Switch modes anytime from the sidebar or the command palette (⌘K).
           </p>
         </div>
       </div>
-      <div className="wb-grid-2" role="radiogroup" aria-label="Interface complexity">
+      <div className="wb-grid-2" role="radiogroup" aria-label="Workspace mode" onKeyDown={navigateChoices}>
         {options.map((o) => (
           <button
             key={o.id}
             type="button"
             role="radio"
             aria-checked={mode === o.id}
+            tabIndex={mode === o.id ? 0 : -1}
             className={`wb-method-card${mode === o.id ? ' active' : ''}`}
             onClick={() => setMode(o.id)}
           >
@@ -77,9 +79,8 @@ function WorkspaceModeSection(): React.JSX.Element {
               <span style={{ color: mode === o.id ? 'var(--accent)' : 'var(--ink-2)' }}>
                 {o.icon}
               </span>
-              <span className="wb-method-name" style={{ textTransform: 'none' }}>
-                {o.label}
-              </span>
+              <span className="wb-method-name">{o.label}</span>
+              {mode === o.id && <Check size={18} weight="bold" className="wb-choice-check" />}
             </div>
             <span className="wb-method-desc">{o.sub}</span>
           </button>
@@ -89,25 +90,27 @@ function WorkspaceModeSection(): React.JSX.Element {
   );
 }
 
-function AppearanceSection(): React.JSX.Element {
-  const { preference, setPreference, systemScheme } = useTheme();
+type ThemeProps = { theme: ReturnType<typeof useTheme> };
+
+function AppearanceSection({ theme }: ThemeProps): React.JSX.Element {
+  const { preference, setPreference, systemScheme, textSize, setTextSize } = theme;
   const options: { id: ThemePreference; label: string; sub: string; icon: React.ReactNode }[] = [
     {
       id: 'system',
       label: `System (${systemScheme === 'dark' ? 'Dark' : 'Light'})`,
-      sub: 'Match macOS appearance automatically',
+      sub: 'Follow macOS appearance',
       icon: <Desktop size={16} />,
     },
     {
       id: 'light',
       label: 'Light',
-      sub: 'Daylight studio mineral surface',
+      sub: 'Always use light mode',
       icon: <Sun size={16} />,
     },
     {
       id: 'dark',
       label: 'Dark',
-      sub: 'Obsidian studio low-glare surface',
+      sub: 'Always use dark mode',
       icon: <Moon size={16} />,
     },
   ];
@@ -120,18 +123,16 @@ function AppearanceSection(): React.JSX.Element {
             <SlidersHorizontal size={16} />
             <span>Appearance</span>
           </h2>
-          <p className="wb-section-desc">
-            Choose whether Local AI Workbench follows macOS appearance or stays pinned to light or dark mode.
-          </p>
         </div>
       </div>
-      <div className="wb-grid-3" role="radiogroup" aria-label="Color theme">
+      <div className="wb-grid-3" role="radiogroup" aria-label="Color theme" onKeyDown={navigateChoices}>
         {options.map((o) => (
           <button
             key={o.id}
             type="button"
             role="radio"
             aria-checked={preference === o.id}
+            tabIndex={preference === o.id ? 0 : -1}
             className={`wb-method-card${preference === o.id ? ' active' : ''}`}
             onClick={() => setPreference(o.id)}
           >
@@ -139,13 +140,25 @@ function AppearanceSection(): React.JSX.Element {
               <span style={{ color: preference === o.id ? 'var(--accent)' : 'var(--ink-2)' }}>
                 {o.icon}
               </span>
-              <span className="wb-method-name" style={{ textTransform: 'none' }}>
-                {o.label}
-              </span>
+              <span className="wb-method-name">{o.label}</span>
+              {preference === o.id && <Check size={18} weight="bold" className="wb-choice-check" />}
             </div>
             <span className="wb-method-desc">{o.sub}</span>
           </button>
         ))}
+      </div>
+      <div className="wb-row-between wb-text-size">
+        <label htmlFor="wb-text-size">Text size</label>
+        <select
+          id="wb-text-size"
+          className="wb-select"
+          value={textSize}
+          onChange={(event) => setTextSize(event.target.value as TextSize)}
+        >
+          <option value="default">Default · 100%</option>
+          <option value="large">Large · 110%</option>
+          <option value="larger">Larger · 120%</option>
+        </select>
       </div>
     </section>
   );
@@ -239,7 +252,7 @@ function MemorySection(): React.JSX.Element {
                 </div>
               </div>
               <div className="wb-row-between">
-                <label className="wb-row" style={{ cursor: 'pointer', fontSize: 12.75 }}>
+                <label className="wb-row" style={{ cursor: 'pointer', fontSize: 'var(--text-small)' }}>
                   <input
                     type="checkbox"
                     checked={f.enabled}
@@ -333,7 +346,7 @@ function BackupSection(): React.JSX.Element {
         <div className="wb-alert wb-alert-ok wb-row-between" role="status">
           <div style={{ minWidth: 0 }}>
             <strong>Backed up successfully</strong>
-            <div className="wb-mono" style={{ fontSize: 12, wordBreak: 'break-all', marginTop: 2 }}>
+            <div className="wb-mono" style={{ fontSize: 'var(--text-meta)', wordBreak: 'break-all', marginTop: 2 }}>
               {done}
             </div>
           </div>
@@ -345,7 +358,7 @@ function BackupSection(): React.JSX.Element {
   );
 }
 
-export function SettingsView(): React.JSX.Element {
+export function SettingsView({ theme }: ThemeProps): React.JSX.Element {
   const [tab, setTab] = useState<SettingsTab>('general');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [models, setModels] = useState<Model[]>([]);
@@ -407,13 +420,14 @@ export function SettingsView(): React.JSX.Element {
 
   return (
     <section className="wb-stack-lg" aria-label="Settings" style={{ maxWidth: 880 }}>
-      <div className="wb-segmented" role="tablist" aria-label="Settings categories" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
+      <div className="wb-segmented" role="tablist" aria-label="Settings categories" onKeyDown={navigateChoices} style={{ alignSelf: 'flex-start' }}>
         {tabs.map(([id, label, icon]) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
             className={`wb-seg-btn${tab === id ? ' active' : ''}`}
             onClick={() => setTab(id)}
           >
@@ -426,7 +440,7 @@ export function SettingsView(): React.JSX.Element {
       {tab === 'general' && (
         <div className="wb-stack-lg">
           <WorkspaceModeSection />
-          <AppearanceSection />
+          <AppearanceSection theme={theme} />
         </div>
       )}
 

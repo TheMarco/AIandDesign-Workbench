@@ -54,7 +54,15 @@ open "$HOME/Applications/Local AI Workbench.app"
 
 If you used **Code → Download ZIP**, unzip it, type `cd ` in Terminal, drag the extracted folder into the window, and press Return. Then run the last two commands above. To inspect missing prerequisites, run `bash scripts/setup-mac.sh --check`. For a build that stays inside your checkout, run `bash scripts/setup-mac.sh --build-only`. The installer pins Node, pnpm and Rust and checks that the SQLite native module loads.
 
-**First result.** Open **Media → Speak**, enter a sentence, leave **Voice** blank and click **Synthesize**. Play the WAV in Media. **Workbench → Set up Workbench** shows your installed memory, currently available memory, model budget and download folder. You can reopen it after dismissal. Open **User guide** for the longer walkthroughs.
+**First result.** Open **Media → Speak**, enter a sentence, leave **Voice** blank and click **Synthesize**. Play the WAV in Media.
+
+## Download models and tools together
+
+1. Click **Download everything…** on the Workbench setup screen or open **Models → Quick install**.
+2. Choose **Everything** for all compatible setup tasks, **Essentials** for local chat, speech, transcription and image generation, or **Custom** to pick individual tasks.
+3. Check the space estimate. **Change folder…** lets you use a removable drive. Review the publisher terms, accept them if you agree, then click **Install**. Workbench downloads the weights and runtimes, registers them and runs sample checks if enabled.
+
+You can skip restricted models and add them later with a Hugging Face read token. MiniMax H3 requires a separate region check. Keep Workbench open during setup. If interrupted, reconnect the same drive and use **Resume setup** to reuse files in that folder. Standalone apps such as LM Studio and ComfyUI and catalog entries without setup tasks are separate. [Quick install walkthrough](docs/user-guide.md#install-multiple-models-and-tools)
 
 ## Choose how to run chat
 
@@ -70,7 +78,7 @@ Open **Models → Set up a task**, choose **Chat locally with a small Qwen model
 
 ## Install models by task
 
-1. Open **Workbench → Choose a task and install its models**, or go directly to **Models → Set up a task**.
+1. Open **Models → Set up a task**.
 2. Choose the result you want and click **Choose drive or folder…**. Each task lists its weights, runtime, disk allowance and estimated RAM alongside this Mac’s budget. Choosing the top level of a removable drive creates an **AIandDesign-Workbench** folder on it.
 3. Review the publisher terms in Setup. For models gated on Hugging Face, such as Ideogram 4.6 Dev, follow the publisher link and request access. Once approved, paste a read token with access to public gated models into Workbench. Workbench uses it for this install only. MiniMax H3 downloads without a token. Check that its territorial license covers your use before installing.
 4. Click **Install task**. Leave Workbench open to follow downloads, verification, runtime installation and registration. If interrupted, reconnect the same drive and choose **Retry setup**. When the task shows **Ready**, click **Open task**.

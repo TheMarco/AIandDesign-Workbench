@@ -331,33 +331,33 @@ export function RuntimeProfiles({ models, onChanged }: { models: Model[] | null;
           </label>
           <div className="wb-grid-2">
             <div className="wb-card wb-stack-sm">
-              <strong style={{ fontSize: 13 }}>Currently running</strong>
+              <strong>Currently running</strong>
               {running.length === 0 ? (
-                <span className="wb-muted" style={{ fontSize: 12.5 }}>No resident instance. Nothing is loaded right now.</span>
+                <span className="wb-muted wb-text-small">No resident instance. Nothing is loaded right now.</span>
               ) : (
                 running.map((i) => (
                   <div key={i.id} className="wb-row-between">
-                    <span className="wb-mono" style={{ fontSize: 12 }}>{i.profile ?? i.id} {i.build && <small>· {i.build}</small>}</span>
+                    <span className="wb-mono" style={{ fontSize: 'var(--text-meta)' }}>{i.profile ?? i.id} {i.build && <small>· {i.build}</small>}</span>
                     <span className="wb-badge ok">{i.context?.toLocaleString() ?? '—'} ctx</span>
                   </div>
                 ))
               )}
             </div>
             <div className="wb-card wb-stack-sm">
-              <strong style={{ fontSize: 13 }}>Next launch (proposed)</strong>
+              <strong>Next launch (proposed)</strong>
               {!proposed ? (
-                <span className="wb-muted" style={{ fontSize: 12.5 }}>Select a model to preview its next launch.</span>
+                <span className="wb-muted wb-text-small">Select a model to preview its next launch.</span>
               ) : (
                 <>
                   <div className="wb-row-between">
-                    <span style={{ fontSize: 12.5 }}>{proposed.name}</span>
+                    <span className="wb-text-small">{proposed.name}</span>
                     <span className="wb-badge">{proposed.context.toLocaleString()} ctx</span>
                   </div>
-                  <div className="wb-muted wb-mono" style={{ fontSize: 11.5, wordBreak: 'break-all' }}>
+                  <div className="wb-muted wb-mono" style={{ fontSize: 'var(--text-meta)', wordBreak: 'break-all' }}>
                     {proposed.binary ?? `Missing build “${proposed.build}” — install it, no silent fallback.`}
                   </div>
                   {proposed.probed&&<span className='wb-badge ok'>Passed a labeled check with this configuration</span>}
-                  {selectedName && <span className="wb-muted" style={{ fontSize: 12 }}>Selected profile: {selectedName}</span>}
+                  {selectedName && <span className="wb-muted wb-text-meta">Selected profile: {selectedName}</span>}
                 </>
               )}
             </div>
@@ -465,7 +465,7 @@ export function RuntimeProfiles({ models, onChanged }: { models: Model[] | null;
             <div className="wb-stack-sm">
               {profiles.map((p) => (
                 <div key={p.id} className="wb-row-between">
-                  <span style={{ fontSize: 12.5 }}>
+                  <span className="wb-text-small">
                     <strong>{p.name}</strong>
                     <span className="wb-muted"> · {p.context.toLocaleString()} ctx · {p.build}</span>
                   </span>

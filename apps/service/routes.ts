@@ -23,6 +23,8 @@ import {offlineLibraryRoutes} from './offline-library';
 import {runtimeProfileRoutes} from './runtime-profiles';
 import {catalogRoutes} from './catalog';
 import {publishers,verifyPublisher} from '../../packages/adapters/acquire';
+import {componentDir,componentFilesPresent,studioLibrary} from '../../packages/adapters/studio';
+import {taskPlans} from '../../packages/adapters/task-plans';
 const param=(r:any,k='id')=>String(r.params[k]);
 export function routes(app:FastifyInstance,store:Store){
  const jobs=new Jobs(store),{inv,scheduler,knowledge}=jobs;const base='/api/v1';
@@ -66,6 +68,10 @@ export function routes(app:FastifyInstance,store:Store){
  });
  app.post(base+'/route/preview',async r=>{await refresh;return jobs.preview(validate(r.body))});
  app.get(base+'/jobs',r=>{const {before}=z.object({before:z.string().uuid().optional()}).parse(r.query);return before?store.olderJobs(before):store.jobs()});app.post(base+'/jobs',r=>jobs.submit(r.body));
+ app.post(base+'/activity/delete',r=>{
+  const {ids}=z.object({ids:z.array(z.string().uuid()).min(1)}).strict().parse(r.body);
+  return store.deleteActivity(ids);
+ });
  app.post(base+'/models/probe',r=>{const {model,idempotencyKey}=z.object({model:z.string(),idempotencyKey:z.string().min(1)}).strict().parse(r.body);return jobs.submit({idempotencyKey,operation:'evaluation',prompt:'Return only the word READY.',options:{models:[model],expected:'READY'}})});
  app.post(base+'/jobs/:id/clone',r=>{
   const {sessionId:_,...original}=store.originalRequest(param(r));
@@ -101,15 +107,42 @@ export function routes(app:FastifyInstance,store:Store){
  app.post(base+'/runtimes/comfy',async r=>{const v=z.object({directory:z.string(),checkpoint:z.string()}).strict().parse(r.body);const m=await registerOptional(store,'comfy',v.directory,v.checkpoint);await inv.refreshAfterChange();return m});
  app.post(base+'/runtimes/whisper-cpp',async r=>{const v=z.object({executable:z.string(),model:z.string()}).strict().parse(r.body);const m=await registerOptional(store,'whisper-cpp',v.executable,v.model);await inv.refreshAfterChange();return m});
  app.post(base+'/runtimes/draw-things',async r=>{const d=z.object({executable:z.string(),modelDirectory:z.string()}).strict().parse(r.body);const models=await registerDraw(store,d.executable,d.modelDirectory);await inv.refreshAfterChange();return models});
- app.get(base+'/recipes',async()=>{await refresh;return [
-  ...['image.generate','image.edit'].map(operation=>{const m=inv.models.find(m=>m.runtime==='Draw Things'&&m.operations.includes(operation));return {id:'drawthings:flux3-klein-distilled:'+operation,name:'FLUX 3 Image Klein · Draw Things',operation,status:m?.available?(store.setting<string[]>('verified-recipes',[]).includes(m.fingerprint)?'verified':'registered'):'not installed',reason:m?.reason||'Native Q8P distilled pipeline with 16-step sampling.',source:'Draw Things / Black Forest Labs'}}),
+ app.get(base+'/recipes',async()=>{
+  await refresh;
+  const library=studioLibrary(store),entries=publishers();
+  let plans:ReturnType<typeof taskPlans> | undefined;
+  const verified=new Set(store.setting<string[]>('verified-recipes',[]));
+  const recipes=catalog().map(r=>{
+    const model=inv.models.find(m=>m.recipe===r.id);
+    const info={id:r.id,name:r.name,operation:operationFor(r),source:r.source.repo,details:r};
+    if(model?.available){
+      const tested=verified.has(model.fingerprint);
+      return {...info,status:tested?'verified':'registered',reason:tested?'Produced output with this model and runtime.':'Ready to try. This setup has not produced output in this profile yet.'};
+    }
+    const part=r.source.weights && entries[r.source.weights];
+    if(part && componentFilesPresent(library,part)){
+      plans??=taskPlans({total:os.totalmem(),available:scheduler.snapshot.available},inv.settings());
+      const task=plans.find(p=>p.recipes?.includes(r.id));
+      return {...info,status:'on disk',taskId:task?.id,reason:task
+        ?'Model files found in the selected library. Finish setup to verify the files and connect the runtime.'
+        :'Model files found in the selected library. Register the folder with its required runtime.'};
+    }
+    if(model)return {...info,status:'blocked',reason:model.reason||'The registered model folder or runtime is unavailable. Check the drive and inspect runtimes.'};
+    return {...info,status:'not installed',reason:'Optional recipe. Requires local model files and a compatible runtime.'};
+  });
+  return [
+  ...['image.generate','image.edit'].map(operation=>{const m=inv.models.find(m=>m.runtime==='Draw Things'&&m.operations.includes(operation));return {id:'drawthings:flux3-klein-distilled:'+operation,name:'FLUX 3 Image Klein · Draw Things',operation,status:m?.available?(verified.has(m.fingerprint)?'verified':'registered'):'not installed',reason:m?.reason||'Native Q8P distilled pipeline with 16-step sampling.',source:'Draw Things / Black Forest Labs'}}),
   ...inv.models.filter(m=>['macOS Speech','faster-whisper','ComfyUI','whisper.cpp'].includes(m.runtime)).map(m=>({id:m.id,name:m.name,operation:m.operations[0],status:m.available?'ready':'blocked',reason:m.reason||'Installed locally',source:m.path})),
-  ...catalog().map(r=>({id:r.id,name:r.name,operation:operationFor(r),status:inv.models.some(m=>m.recipe===r.id&&m.available)?(store.setting<string[]>('verified-recipes',[]).includes(inv.models.find(m=>m.recipe===r.id)!.fingerprint)?'verified':'registered'):'not installed',reason:'Requires the locked runtime and complete local components.',source:r.source.repo,details:r}))]});
+  ...recipes];
+ });
  async function registerRecipe(id:string,dir:string,python?:string){
   const recipe=catalog().find(v=>v.id===id);if(!recipe||recipe.validation_status==='unavailable')throw Error('Unsupported recipe.');
   if(!path.isAbsolute(dir)||!statSync(dir).isDirectory())throw Error('Select a local model directory.');const actual=realpathSync(dir);
   const operation=operationFor(recipe);if(!existsSync(python??workerPython(operation,recipe.id)))throw new Fault('PIPELINE_INCOMPLETE','Install the recipe’s pinned environment first.');
-  const pinned=recipe.source.weights&&publishers()[recipe.source.weights];
+  // The automatic choices for these two recipes still allow a manually chosen checkpoint.
+  const candidate=recipe.source.weights&&publishers()[recipe.source.weights];
+  const manual=!python&&['text.mlx-lm','audio.minimax-music3'].includes(id)&&candidate&&actual!==componentDir(path.dirname(actual),candidate);
+  const pinned=manual?undefined:candidate;
   if(pinned)await verifyPublisher(actual,pinned);
   const manifest:{path:string;bytes:number;mtime:number}[]=[];
   function inspect(folder:string,depth=0){if(depth>8||manifest.length>5000)throw Error('Component manifest exceeds limits.');for(const e of readdirSync(folder,{withFileTypes:true})){const p=path.join(folder,e.name);if(e.name.startsWith('.'))continue;if(e.isSymbolicLink())throw new Fault('PIPELINE_INCOMPLETE','Managed pipeline registration requires physical component files: '+e.name);if(e.isDirectory())inspect(p,depth+1);else if(statSync(p).isFile()){const s=statSync(p);manifest.push({path:path.relative(actual,p),bytes:s.size,mtime:s.mtimeMs})}}}
@@ -121,10 +154,10 @@ export function routes(app:FastifyInstance,store:Store){
  }
  app.get(base+'/jobs/:id/insights',r=>jobs.insights.read(param(r)));
  app.get(base+'/benchmarks',()=>jobs.insights.benchmarks());
- offlineLibraryRoutes(app,jobs);
+ const checkOutput=offlineLibraryRoutes(app,jobs);
  runtimeProfileRoutes(app,jobs);
  catalogRoutes(app,jobs,registerRecipe);
- taskSetupRoutes(app,jobs,registerRecipe);
+ taskSetupRoutes(app,jobs,registerRecipe,checkOutput);
  app.post(base+'/recipes/install',r=>{
   const q=z.object({id:z.string(),path:z.string()}).strict().parse(r.body);
   return registerRecipe(q.id,q.path);

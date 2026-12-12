@@ -96,7 +96,7 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
   const dialogRef = useRef<HTMLDialogElement>(null);
   const blobRef = useRef<Blob | null>(null);
   const [action, setAction] = useState<string | null>(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useDialogLightDismiss(dialogRef, viewerOpen);
@@ -126,7 +126,7 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
     const seq = ++seqRef.current;
     let cancelled = false;
     setStatus('loading');
-    setMessage('');
+    setMessage(null);
     setText(null);
     setImgBroken(false);
     blobRef.current = null;
@@ -210,20 +210,20 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
     const blob = blobRef.current;
     if (!blob) return;
     setAction(kind);
-    setMessage('');
+    setMessage(null);
     try {
       const data = new Uint8Array(await blob.arrayBuffer());
       if (kind === 'blender') {
         await invoke('open_blender_reference', data);
-        setMessage('Reference image opened in Blender.');
+        setMessage({ text: 'Reference image opened in Blender.' });
       } else {
         const saved = await invoke<boolean>('save_output', data, {
           headers: { 'x-output-name': encodeURIComponent(filename) },
         });
-        if (saved) setMessage('File saved.');
+        if (saved) setMessage({ text: 'File saved.' });
       }
     } catch (e) {
-      setMessage(String(e instanceof Error ? e.message : e));
+      setMessage({ text: String(e instanceof Error ? e.message : e), error: true });
     } finally {
       setAction(null);
     }
@@ -403,16 +403,16 @@ export function MediaOutput({ assetId, name, mime, description, compact }: Media
               />
             </div>
             {message && (
-              <div className="mo-status-bar" role="status">
-                {message}
+              <div className="mo-status-bar mo-message" role={message.error ? 'alert' : 'status'}>
+                {message.text}
               </div>
             )}
           </div>
         </dialog>
       ) : null}
       {!viewerOpen && message && (
-        <span className="wb-muted" style={{ fontSize: 12 }} role="status">
-          {message}
+        <span className="mo-message" role={message.error ? 'alert' : 'status'}>
+          {message.text}
         </span>
       )}
     </div>

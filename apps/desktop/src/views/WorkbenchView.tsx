@@ -519,7 +519,7 @@ export function WorkbenchView({
         <aside className="wb-sessions-pane" aria-label="Sessions">
           <div className="wb-sessions-head">
             <div className="wb-sessions-head-top">
-              <span className="wb-section-title" style={{ fontSize: 13 }}>
+              <span className="wb-section-title">
                 Chats
                 {sessions && <span className="wb-badge wb-tabular">{sessions.length}</span>}
               </span>
@@ -536,7 +536,7 @@ export function WorkbenchView({
               <MagnifyingGlass size={13} className="wb-search-icon" aria-hidden="true" />
               <input
                 className="wb-input"
-                style={{ paddingTop: 5, paddingBottom: 5, fontSize: 12.5 }}
+                style={{ paddingTop: 5, paddingBottom: 5, fontSize: 'var(--text-small)' }}
                 type="search"
                 aria-label="Filter sessions"
                 placeholder="Search chats…"
@@ -597,8 +597,8 @@ export function WorkbenchView({
         </aside>
       )}
 
-      <section className="wb-workspace-pane" aria-label="Composer and conversation">
-        <div className={isPower ? 'wb-workspace-pane' : 'wb-chat-column'}>
+      <section className="wb-conversation" aria-label="Composer and conversation">
+        <div className={isPower ? 'wb-workspace-pane' : `wb-chat-column${!detail && !setupVisible ? ' is-welcome' : ''}`}>
           <div className={isPower ? 'wb-thread-toolbar' : 'wb-chat-topbar'}>
             <div className="wb-row" style={{ minWidth: 0, flex: 1 }}>
               <button
@@ -615,7 +615,11 @@ export function WorkbenchView({
                     : `Chats${sessions && sessions.length > 0 ? ` (${sessions.length})` : ''}`}
                 </span>
               </button>
-              {detail && <span className="wb-thread-title">{sessionLabel(detail.title)}</span>}
+              {detail && (
+                <span className="wb-thread-title" title={sessionLabel(detail.title)}>
+                  {sessionLabel(detail.title)}
+                </span>
+              )}
             </div>
 
             <div className="wb-row">
@@ -635,7 +639,8 @@ export function WorkbenchView({
                   className="wb-btn wb-btn-ghost wb-btn-xs"
                   onClick={onOpenSetup}
                 >
-                  Setup
+                  <SlidersHorizontal size={16} />
+                  <span>Setup</span>
                 </button>
               )}
               {!isPower && onOpenHelp && (
@@ -670,10 +675,9 @@ export function WorkbenchView({
                 isPower ? (
                   <div className="wb-welcome">
                     <div className="wb-welcome-head">
-                      <h2 className="wb-welcome-title">What are we building locally today?</h2>
+                      <h2 className="wb-welcome-title">What are you working on?</h2>
                       <p className="wb-welcome-sub">
-                        Run private chat, vision inspection, or isolated Git worktree coding tasks
-                        using the models installed on this Mac.
+                        Chat, inspect an image, or run a coding task in an isolated Git worktree.
                       </p>
                     </div>
                     <div className="wb-starter-grid">
@@ -681,6 +685,7 @@ export function WorkbenchView({
                         <button
                           key={s.op}
                           type="button"
+                          title={s.desc}
                           className="wb-starter-card"
                           onClick={() => {
                             setOp(s.op);
@@ -700,30 +705,12 @@ export function WorkbenchView({
                 ) : (
                   <div className="wb-chat-welcome">
                     <div className="wb-chat-welcome-head">
-                      <BrandMark size={40} />
+                      <BrandMark size={72} />
                       <h1 className="wb-chat-welcome-title">Ready when you are</h1>
                       <p className="wb-chat-welcome-sub">
-                        Everything stays private on this Mac. Ask a question, attach an image, or
-                        pick a local folder.
+                        Ask a question, attach an image, or explore a folder.<br />
+                        Your conversations stay on this Mac.
                       </p>
-                    </div>
-                    <div className="wb-prompt-pills">
-                      {STARTERS.map((s) => (
-                        <button
-                          key={s.op}
-                          type="button"
-                          className="wb-prompt-pill"
-                          onClick={() => {
-                            setOp(s.op === 'code' ? 'knowledge' : s.op);
-                            if (s.op !== 'chat') setAttachOpen(true);
-                            setPrompt(s.prompt);
-                            promptRef.current?.focus();
-                          }}
-                        >
-                          {s.icon}
-                          <span>{s.pillLabel}</span>
-                        </button>
-                      ))}
                     </div>
                   </div>
                 )
@@ -765,7 +752,7 @@ export function WorkbenchView({
                               )}
                             </div>
                             {isPower && (
-                              <span className="wb-muted" style={{ fontSize: 11.75 }}>
+                              <span className="wb-muted wb-text-meta">
                                 {j.phase}
                               </span>
                             )}
@@ -989,7 +976,7 @@ export function WorkbenchView({
                   <ImageIcon size={15} style={{ color: 'var(--accent)', flex: 'none' }} />
                   <select
                     className="wb-select"
-                    style={{ flex: 1, minWidth: 180, padding: '5px 9px', fontSize: 12.5 }}
+                    style={{ flex: 1, minWidth: 180, padding: '5px 9px', fontSize: 'var(--text-small)' }}
                     value={visionAsset}
                     onChange={(e) => setVisionAsset(e.target.value)}
                     aria-label="Vision image asset"
@@ -1022,7 +1009,7 @@ export function WorkbenchView({
                   {op === 'code' ? <Code size={15} /> : <FolderSimple size={15} />}
                   <select
                     className="wb-select"
-                    style={{ flex: 1, minWidth: 200, padding: '5px 9px', fontSize: 12.5 }}
+                    style={{ flex: 1, minWidth: 200, padding: '5px 9px', fontSize: 'var(--text-small)' }}
                     value={sourceId}
                     onChange={(e) => setSourceId(e.target.value)}
                     aria-label={op === 'code' ? 'Code workspace source' : 'Folder to search'}
@@ -1044,12 +1031,12 @@ export function WorkbenchView({
                 <div className="wb-composer-context">
                   <label
                     className="wb-row"
-                    style={{ flex: 1, minWidth: 200, gap: 8, fontSize: 12.25 }}
+                    style={{ flex: 1, minWidth: 200, gap: 8, fontSize: 'var(--text-small)' }}
                   >
                     <span style={{ color: 'var(--ink-2)', fontWeight: 550 }}>Model</span>
                     <select
                       className="wb-select"
-                      style={{ flex: 1, padding: '5px 9px', fontSize: 12.5 }}
+                      style={{ flex: 1, padding: '5px 9px', fontSize: 'var(--text-small)' }}
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
                       aria-label="Pin model"
@@ -1112,7 +1099,7 @@ export function WorkbenchView({
                   {preview.alternatives.length > 0 && (
                     <details className="wb-meta">
                       <summary>Alternatives ({preview.alternatives.length})</summary>
-                      <ul style={{ margin: 0, padding: '8px 14px 10px 26px', fontSize: 12 }}>
+                      <ul style={{ margin: 0, padding: '8px 14px 10px 26px', fontSize: 'var(--text-meta)' }}>
                         {preview.alternatives.map((a,i) => (
                           <li key={i}>
                             <strong>{a.name}</strong> — {a.reason}
@@ -1217,6 +1204,27 @@ export function WorkbenchView({
 
             <ErrorNote error={submitError} />
           </div>
+
+          {!isPower && !detail && !routingOpen && !attachOpen && op === 'chat' && (
+            <div className="wb-prompt-pills">
+              {STARTERS.map((s) => (
+                <button
+                  key={s.op}
+                  type="button"
+                  className="wb-prompt-pill"
+                  onClick={() => {
+                    setOp(s.op === 'code' ? 'knowledge' : s.op);
+                    if (s.op !== 'chat') setAttachOpen(true);
+                    setPrompt(s.prompt);
+                    promptRef.current?.focus();
+                  }}
+                >
+                  {s.icon}
+                  <span>{s.pillLabel}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
     </div>

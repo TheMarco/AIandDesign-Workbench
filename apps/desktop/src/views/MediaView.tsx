@@ -26,6 +26,7 @@ import {
   Empty,
   ErrorNote,
   JobFeedback,
+  navigateChoices,
   ResultMeta,
   SkeletonList,
   StatusNotice,
@@ -64,7 +65,7 @@ const ASPECT_PRESETS: { name: string; dim: string; w: string; h: string }[] = [
 
 export function MediaView({ initialTool,initialBinding }: { initialTool?: string; initialBinding?:string }): React.JSX.Element {
   const firstTab: MediaTab = initialTool?.startsWith('studio:') ? 'studio'
-    : initialTool?.includes('stable-audio-') || initialTool === 'audio.acestep-1.5' ? 'audio-gen'
+    : initialTool?.includes('stable-audio-') || initialTool === 'audio.acestep-1.5' || initialTool === 'audio.minimax-music3' ? 'audio-gen'
     : initialTool?.includes('whisper') ? 'transcribe'
     : initialTool?.includes('qwen2-audio') ? 'audio-understand'
     : initialTool?.startsWith('audio.') ? 'speak' : 'image-gen';
@@ -113,8 +114,9 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
   return (
     <div className="wb-stack">
       <div
-        className="wb-segmented"
+        className="wb-segmented wb-media-tabs"
         role="tablist"
+        onKeyDown={navigateChoices}
         aria-label="Media tasks"
         style={{ alignSelf: 'flex-start', maxWidth: '100%' }}
       >
@@ -124,6 +126,7 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
             type="button"
             role="tab"
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
             className={`wb-seg-btn${tab === id ? ' active' : ''}`}
             onClick={() => setTab(id)}
           >
@@ -157,7 +160,7 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
         <aside className="wb-media-gallery" aria-label="Generation history">
           <div className="wb-media-gallery-head">
             <div className="wb-row-between">
-              <h2 className="wb-section-title" style={{ fontSize: 13.5 }}>
+              <h2 className="wb-section-title">
                 <Images size={15} />
                 <span>History</span>
               </h2>
@@ -219,7 +222,7 @@ function MediaThumb({ asset, onFinish }: { asset: AssetRec; onFinish: (tool: str
       <div className="wb-row-between" style={{ gap: 6 }}>
         <strong
           style={{
-            fontSize: 12.25,
+            fontSize: 'var(--text-small)',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
@@ -228,7 +231,7 @@ function MediaThumb({ asset, onFinish }: { asset: AssetRec; onFinish: (tool: str
         >
           {asset.name}
         </strong>
-        <span className="wb-muted wb-tabular" style={{ fontSize: 11, flex: 'none' }}>
+        <span className="wb-muted wb-tabular" style={{ fontSize: 'var(--text-meta)', flex: 'none' }}>
           {fmtBytes(asset.bytes)}
         </span>
       </div>
@@ -385,12 +388,16 @@ function ImageGen({
             <button
               key={p.name}
               type="button"
+              aria-pressed={width === p.w && height === p.h}
               className={`wb-aspect-btn${width === p.w && height === p.h ? ' active' : ''}`}
               onClick={() => {
                 setWidth(p.w);
                 setHeight(p.h);
               }}
             >
+              <span className="wb-aspect-preview" aria-hidden="true">
+                <span style={{ aspectRatio: `${p.w} / ${p.h}` }} />
+              </span>
               <span>{p.name}</span>
               <span className="wb-aspect-dim">{p.dim}</span>
             </button>
@@ -411,7 +418,7 @@ function ImageGen({
             <SlidersHorizontal size={14} />
             <span>Advanced image settings</span>
           </span>
-          <span className="wb-row wb-muted wb-mono" style={{ fontSize: 11.5, gap: 6 }}>
+          <span className="wb-row wb-muted wb-mono" style={{ fontSize: 'var(--text-meta)', gap: 6 }}>
             <span>{width}×{height}</span>
             {seed && <span>· seed {seed}</span>}
             <CaretDown size={12} />

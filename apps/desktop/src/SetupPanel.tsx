@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowsClockwise, CheckCircle, Sparkle, WarningCircle, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, CheckCircle, CloudArrowDown, Sparkle, WarningCircle, X } from '@phosphor-icons/react';
 import { api } from './api';
 import { errMsg } from './types';
 import { ErrorNote } from './ui';
@@ -46,7 +46,7 @@ export function SetupPanel({
 }: {
   onScreen: (screen: StudioScreen) => void;
   onTopic: (id: string) => void;
-  onTaskSetup: () => void;
+  onTaskSetup: (preset: 'everything' | 'essentials') => void;
   onDismiss: () => void;
 }): React.JSX.Element {
   const [info, setInfo] = useState<SetupInfo | null>(null);
@@ -96,7 +96,7 @@ export function SetupPanel({
             <span>Quick setup</span>
           </h2>
           <p className="wb-hint" style={{ marginTop: 3 }}>
-            Pick a task to install local models, or use a runtime already running on this Mac.
+            Choose a starter set or review everything that fits this Mac before downloading.
           </p>
         </div>
         <button
@@ -151,9 +151,12 @@ export function SetupPanel({
           </div>
 
           <div className="wb-row" style={{ paddingTop: 2 }}>
-            <button type="button" className="wb-btn wb-btn-primary wb-btn-sm" onClick={onTaskSetup}>
-              <Sparkle size={14} weight="fill" />
-              <span>Choose a task &amp; install models</span>
+            <button type="button" className="wb-btn wb-btn-primary wb-btn-sm" onClick={() => onTaskSetup('everything')}>
+              <CloudArrowDown size={17} />
+              <span>Download everything…</span>
+            </button>
+            <button type="button" className="wb-btn wb-btn-secondary wb-btn-sm" onClick={() => onTaskSetup('essentials')}>
+              Start with essentials…
             </button>
             <button
               type="button"

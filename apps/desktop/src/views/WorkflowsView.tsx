@@ -245,10 +245,10 @@ export function WorkflowsView(): React.JSX.Element {
               <div className="wb-card wb-stack">
                 <div className="wb-row-between">
                   <div className="wb-row">
-                    <strong style={{ fontSize: 13 }}>Stage {i + 1}</strong>
+                    <strong>Stage {i + 1}</strong>
                     <select
                       className="wb-select"
-                      style={{ width: 'auto', padding: '4px 10px', fontSize: 12.5 }}
+                      style={{ width: 'auto', padding: '4px 10px', fontSize: 'var(--text-small)' }}
                       value={s.operation}
                       onChange={(e) => patch(i, newStep(e.target.value as WfOp))}
                       aria-label={`Step ${i + 1} operation`}
