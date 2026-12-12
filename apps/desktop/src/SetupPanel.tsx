@@ -6,6 +6,7 @@ import { ErrorNote } from './ui';
 import type { StudioScreen } from './UserGuide';
 
 interface SetupInfo {
+  chip?: string;
   totalBytes: number;
   availableBytes: number;
   budgetBytes: number;
@@ -42,11 +43,13 @@ export function SetupPanel({
   onScreen,
   onTopic,
   onTaskSetup,
+  onSpeech,
   onDismiss,
 }: {
   onScreen: (screen: StudioScreen) => void;
   onTopic: (id: string) => void;
-  onTaskSetup: (preset: 'everything' | 'essentials') => void;
+  onSpeech: () => void;
+  onTaskSetup: (preset: 'everything' | 'recommended' | 'custom') => void;
   onDismiss: () => void;
 }): React.JSX.Element {
   const [info, setInfo] = useState<SetupInfo | null>(null);
@@ -96,7 +99,7 @@ export function SetupPanel({
             <span>Quick setup</span>
           </h2>
           <p className="wb-hint" style={{ marginTop: 3 }}>
-            Choose a starter set or review everything that fits this Mac before downloading.
+            Start with tools that fit this Mac. You’ll see the download size and location before installing.
           </p>
         </div>
         <button
@@ -142,26 +145,24 @@ export function SetupPanel({
               readyText="macOS voices ready"
               notText="Voice unavailable"
             />
-            <ReadyBadge
-              ready={Boolean(info?.lmConnected)}
-              readyText="LM Studio connected"
-              notText="LM Studio off"
-            />
-            {info?.llamaInstalled && <ReadyBadge ready readyText="Standalone runner found" />}
+            {info?.lmConnected && <ReadyBadge ready readyText="LM Studio connected" />}
           </div>
 
           <div className="wb-row" style={{ paddingTop: 2 }}>
-            <button type="button" className="wb-btn wb-btn-primary wb-btn-sm" onClick={() => onTaskSetup('everything')}>
+            <button type="button" className="wb-btn wb-btn-primary wb-btn-sm" onClick={() => onTaskSetup('recommended')}>
               <CloudArrowDown size={17} />
-              <span>Download everything…</span>
+              <span>Recommended for your Mac</span>
             </button>
-            <button type="button" className="wb-btn wb-btn-secondary wb-btn-sm" onClick={() => onTaskSetup('essentials')}>
-              Start with essentials…
+            <button type="button" className="wb-btn wb-btn-secondary wb-btn-sm" onClick={() => onTaskSetup('everything')}>
+              Download everything…
+            </button>
+            <button type="button" className="wb-btn wb-btn-ghost wb-btn-sm" onClick={() => onTaskSetup('custom')}>
+              Customize
             </button>
             <button
               type="button"
               className="wb-btn wb-btn-secondary wb-btn-sm"
-              onClick={() => onScreen('media')}
+              onClick={onSpeech}
             >
               Try macOS speech
             </button>
@@ -186,7 +187,7 @@ export function SetupPanel({
           </div>
 
           <p className="wb-hint wb-tabular">
-            {gib(info?.availableBytes ?? NaN)} free of {gib(info?.totalBytes ?? NaN)} · model budget{' '}
+            {info?.chip && info.chip + ' · '}{gib(info?.availableBytes ?? NaN)} free of {gib(info?.totalBytes ?? NaN)} · model budget{' '}
             {gib(info?.budgetBytes ?? NaN)}
           </p>
           {error && <ErrorNote error={error} />}

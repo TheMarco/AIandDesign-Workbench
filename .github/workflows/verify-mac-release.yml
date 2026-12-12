@@ -1,0 +1,32 @@
+name: Verify Mac installer
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Signed release tag to check
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.tag }}
+        run: |
+          [[ "$RELEASE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$RELEASE" --pattern 'Local-AI-Workbench-Apple-Silicon.dmg' --pattern SHA256SUMS
+          shasum -a 256 --check SHA256SUMS
+      - name: Check installation, startup, offline speech and drive recovery
+        run: bash tests/verify-mac-installer.sh "$PWD/Local-AI-Workbench-Apple-Silicon.dmg"

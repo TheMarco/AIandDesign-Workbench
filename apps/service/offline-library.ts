@@ -1,7 +1,8 @@
 import path from 'node:path';
+import {rmSync} from 'node:fs';
+import {command} from '../../packages/core/scheduler';
 import {libraryDestination} from './task-setup';
-import { existsSync, lstatSync, readFileSync, realpathSync, readlinkSync, statSync, rmSync } from 'node:fs';
-import { command } from '../../packages/core/scheduler';
+import { existsSync, lstatSync, readFileSync, realpathSync, readlinkSync, statSync } from 'node:fs';
 import { randomUUID,createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
@@ -12,6 +13,7 @@ import { publishers, verifyFile } from '../../packages/adapters/acquire';
 import { componentDir, studioLibrary } from '../../packages/adapters/studio';
 import { drawManifest } from '../../packages/adapters/draw-things';
 import {resourceDir} from '../../packages/adapters/inventory';
+import { reuseSample, sampleDocumentPdf, sampleToneWav } from './setup-samples';
 import { drawPackages,studioTools } from '../../packages/adapters/studio';
 import { taskPlans, type TaskPlan } from '../../packages/adapters/task-plans';
 
@@ -532,6 +534,9 @@ export function offlineLibraryRoutes(app: FastifyInstance, jobs: JobsLike) {
     if (done.state==='completed' && done.model !== binding.id) {
       return { state: 'failed', jobId: job.id, modelId: binding.id, detail: 'Smoke used ' + done.model + ' instead of ' + binding.id + '. No pass claimed.' };
     }
+    if(sourceId==='@workbench/sample' && done.state==='completed' && !done.output.includes('meeting.txt')){
+      return {state:'failed',jobId:job.id,modelId:binding.id,detail:'The search check did not find the bundled example.'};
+    }
     if(checkImage&&done.state==='completed'&&!/\bred\b[\s\S]*\bblue\b/i.test(done.output)){
       return {state:'failed',jobId:job.id,modelId:binding.id,detail:'The image check expected red on the left and blue on the right. Review the response in Runs.'};
     }
@@ -543,30 +548,50 @@ export function offlineLibraryRoutes(app: FastifyInstance, jobs: JobsLike) {
   }
 
   // Batch setup never chooses a user's recording, document or indexed folder.
-  // Reuse a bundled image and one local speech sample for unattended checks.
+  // The search sample is bundled. It does not register a Knowledge source.
   let recording: string | undefined;
+  let music: string | undefined;
   let image: string | undefined;
+  let page: string | undefined;
+  const exists = (id: string): boolean => {
+    try {
+      return existsSync(store.file(store.asset(id)));
+    } catch {
+      return false;
+    }
+  };
   return async (plan: TaskPlan, directory: string, signal: AbortSignal) => {
+    signal.throwIfAborted();
     const assets: string[] = [];
     const input = studioTools().find(t => 'studio:' + t.id === plan.id)?.input;
-    if (['studio:depth', 'studio:upscale', 'studio:mask'].includes(plan.id)) {
-      image ??= store.put('image-check.png', 'image/png', readFileSync(path.join(resourceDir(), 'recipes/fixtures/vision-check.png')), { kind: 'setup check' }).id;
+    if (input === 'image' || input === 'point-image') {
+      image = reuseSample(image, exists, () => store.put('image-check.png', 'image/png',
+        readFileSync(path.join(resourceDir(), 'recipes/fixtures/vision-check.png')), { kind: 'setup check' }).id);
       assets.push(image);
     }
+    if (input === 'document') {
+      page = reuseSample(page, exists, () => store.put('document-check.pdf', 'application/pdf',
+        sampleDocumentPdf(), { kind: 'setup check' }).id);
+      assets.push(page);
+    }
     if (input === 'audio' || plan.id === 'audio.whisper-large-v3-turbo' || plan.id === 'audio.qwen2-audio-7b') {
-      if (!recording && existsSync('/usr/bin/say')) {
-        const wav = path.join(store.dir, 'speech-check-' + randomUUID() + '.wav');
-        try {
-          await command('/usr/bin/say', ['--file-format=WAVE', '--data-format=LEI16@22050', '-o', wav,
-            'Welcome to the local workbench. This is a short test of the audio tools.'], { signal, timeout: 15000 });
-          recording = store.put('speech-check.wav', 'audio/wav', readFileSync(wav), { kind: 'setup check' }).id;
-        } catch {
-          signal.throwIfAborted(); // With no system voice, offer manual verification.
-        } finally { rmSync(wav, { force: true }); }
+      if (['studio:midi','studio:stems'].includes(plan.id)) {
+        music = reuseSample(music,exists,()=>store.put('notes.wav','audio/wav',sampleToneWav(),{kind:'setup check'}).id);
+        assets.push(music);
+      } else {
+        if(!recording || !exists(recording)) {
+          const wav=path.join(store.dir,'speech-check-'+randomUUID()+'.wav');
+          try {
+            await command('/usr/bin/say',['--file-format=WAVE','--data-format=LEI16@22050','-o',wav,
+              'Welcome to the local workbench. This is a short test of the audio tools.'],{signal,timeout:15000});
+            recording=store.put('speech-check.wav','audio/wav',readFileSync(wav),{kind:'setup check'}).id;
+          } catch { signal.throwIfAborted(); recording=undefined; }
+          finally {rmSync(wav,{force:true})}
+        }
+        if(recording)assets.push(recording);
       }
-      if (recording) assets.push(recording);
     }
     signal.throwIfAborted();
-    return runSmoke(plan, directory, assets, signal);
+    return runSmoke(plan, directory, assets, signal, input==='source' ? '@workbench/sample' : undefined);
   };
 }

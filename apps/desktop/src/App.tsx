@@ -173,7 +173,7 @@ const VIEW_META: Record<View, { title: string; standardTitle?: string; subtitle:
   media: {
     title: 'Media',
     standardTitle: 'Create',
-    subtitle: 'Generate images, edit photos, dictate voice, synthesize speech, and craft audio',
+    subtitle: 'Choose a task to start creating or set up the tools it needs',
   },
   workflows: {
     title: 'Workflows',
@@ -563,6 +563,7 @@ function AppShell(): React.JSX.Element {
                   setupPanel={
                     showSetup && (
                       <SetupPanel
+                        onSpeech={() => openTask('audio.speech','speech:macos')}
                         onTaskSetup={preset => navigate('models', 'setup', preset)}
                         onScreen={navigate}
                         onTopic={(id) => navigate('guide', id)}
@@ -580,7 +581,8 @@ function AppShell(): React.JSX.Element {
                 <DecisionsView initialBinding={openedTask?.binding} />
               )}
               {view === 'media' && (
-                <MediaView initialTool={openedTask?.id} initialBinding={openedTask?.binding} />
+                <MediaView key={openedTask?.id} onSetup={id=>navigate('models','setup',id)}
+                  onChat={()=>navigate('workbench')} initialTool={openedTask?.id} initialBinding={openedTask?.binding} />
               )}
               {view === 'workflows' && <WorkflowsView />}
               {view === 'models' && (

@@ -16,7 +16,7 @@ import {OutputTokens,Task,type Job} from '../contracts';
 import {chatContextSize,type OutputLimit} from '../contracts/output-limit';
 import {imageSize} from '../contracts/image-size';
 import {Scheduler,command,memory,stageEstimate} from './scheduler';
-import {Inventory,localFetch,processIdentity,type ExtraModel} from '../adapters/inventory';
+import {Inventory,resourceDir,localFetch,processIdentity,type ExtraModel} from '../adapters/inventory';
 import {Execution,contextBound,estimateChatInput,type Message,type RuntimeContext} from '../adapters/execute';
 import {nativeExecute,speakable} from '../adapters/native-media';
 import {invokeWorker} from '../adapters/workers';
@@ -422,7 +422,10 @@ export class Jobs{
 
   }
   if(t.operation==='studio.tool'){
-   const source=t.model==='studio:search'?this.knowledge.getRoot(String(t.options.sourceId)):undefined;
+   // Supply the exact bundled document. Never walk the repository surrounding
+   // a developer build or apply its ignore rules to the setup fixture.
+   const source=t.model!=='studio:search'?undefined:t.options.sourceId==='@workbench/sample'
+     ?path.join(resourceDir(),'recipes/fixtures/search/meeting.txt'):this.knowledge.getRoot(String(t.options.sourceId));
    const data=await this.stage(j,t,signal,(_m,ctx)=>runStudio(this.store,t,ctx,source));
    return {text:data.text,data};
   }

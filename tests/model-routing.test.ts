@@ -111,6 +111,9 @@ test('a harder turn changes model with history intact, regeneration branches bef
   });
   const first=jobs.submit(task('Hello'));
   await jobs.tasks.get(first.id);
+  // The completed stage samples the live host. Keep this conversation on
+  // the same simulated 128 GiB Mac for both turns, including on small runners.
+  jobs.scheduler.snapshot=snapshot;
   const next={...task(math),sessionId:first.sessionId,options:{maxTokens:500}};
   assert.equal(jobs.preview(next).chosen?.id,large.id);
   const second=jobs.submit(next);await jobs.tasks.get(second.id);

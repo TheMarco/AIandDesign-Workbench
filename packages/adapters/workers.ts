@@ -20,7 +20,7 @@ export async function invokeWorker(m:ExtraModel,operation:string,prompt:string,m
  const tmp=mkdtempSync(path.join(store.dir,'worker-'));const run=path.join(resourceDir(),'workers/run.py');
  const managedCache=m.python?path.join(path.dirname(m.path),'.workbench-cache'):undefined;
  const env:Record<string,string>=managedCache?{XDG_CACHE_HOME:managedCache,HF_HOME:path.join(managedCache,'huggingface'),TORCH_HOME:path.join(managedCache,'torch'),MPLCONFIGDIR:path.join(managedCache,'matplotlib'),NUMBA_CACHE_DIR:path.join(managedCache,'numba'),TMPDIR:path.join(managedCache,'tmp'),PATH:path.dirname(python)+':/usr/bin:/bin:/usr/sbin:/sbin'}:{};
- const child=launch(python,['-I',run],path.dirname(run),env);const lines=createInterface({input:child.proc.stdout!});
+ const child=launch(python,['-I','-B',run],path.dirname(run),env);const lines=createInterface({input:child.proc.stdout!});
  let pending:{id:string;resolve:(v:any)=>void;reject:(e:Error)=>void}|undefined;
  function send(op:string,params:Record<string,unknown>={}){
   const id=randomUUID();

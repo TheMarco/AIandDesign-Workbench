@@ -1,3 +1,4 @@
+import { Updates } from '../Updates';
 import React, { useEffect, useState } from 'react';
 import {
   Archive,
@@ -441,6 +442,7 @@ export function SettingsView({ theme }: ThemeProps): React.JSX.Element {
         <div className="wb-stack-lg">
           <WorkspaceModeSection />
           <AppearanceSection theme={theme} />
+          <Updates />
         </div>
       )}
 

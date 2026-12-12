@@ -20,6 +20,7 @@ import { api, hasNativeRecorder, request } from '../api';
 import { useWorkspaceMode } from '../theme';
 import { NativeVoice } from '../NativeVoice';
 import { MediaOutput } from '../MediaOutput';
+import { Capabilities } from '../Capabilities';
 import { StudioTools } from '../StudioRun';
 import {
   CopyButton,
@@ -47,6 +48,7 @@ import {
 } from '../types';
 
 type MediaTab =
+  | 'choose'
   | 'image-gen'
   | 'image-edit'
   | 'transcribe'
@@ -63,15 +65,19 @@ const ASPECT_PRESETS: { name: string; dim: string; w: string; h: string }[] = [
   { name: 'Quick draft', dim: '1:1 · 512', w: '512', h: '512' },
 ];
 
-export function MediaView({ initialTool,initialBinding }: { initialTool?: string; initialBinding?:string }): React.JSX.Element {
+export function MediaView({ initialTool,initialBinding,onSetup,onChat }: {
+  initialTool?:string; initialBinding?:string; onSetup:(id:string)=>void; onChat:()=>void;
+}): React.JSX.Element {
+  const {isPower}=useWorkspaceMode();
   const firstTab: MediaTab = initialTool?.startsWith('studio:') ? 'studio'
     : initialTool?.includes('stable-audio-') || initialTool === 'audio.acestep-1.5' || initialTool === 'audio.minimax-music3' ? 'audio-gen'
     : initialTool?.includes('whisper') ? 'transcribe'
     : initialTool?.includes('qwen2-audio') ? 'audio-understand'
     : initialTool?.startsWith('audio.') ? 'speak' : 'image-gen';
-  const [tab, setTab] = useState<MediaTab>(firstTab);
+  const [tab, setTab] = useState<MediaTab>(initialTool || isPower ? firstTab : 'choose');
+  const [chosen,setChosen]=useState<{tab:MediaTab;tool?:string;binding?:string}>();
   const [finishAsset, setFinishAsset] = useState<{ tool: string; asset: string } | null>(null);
-  const binding = tab === firstTab ? initialBinding : undefined;
+  const binding = chosen ? chosen.tab === tab ? chosen.binding : undefined : tab === firstTab ? initialBinding : undefined;
   const [assets, setAssets] = useState<AssetRec[] | null>(null);
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
   const [historyFilter, setHistoryFilter] = useState<'all' | 'image' | 'audio'>('all');
@@ -102,6 +108,7 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
   });
 
   const tabs: [MediaTab, string, React.ReactNode][] = [
+    ['choose', 'All tasks', <Images size={14} key="all" />],
     ['image-gen', 'Create image', <Sparkle size={14} key="ig" />],
     ['image-edit', 'Edit image', <MagicWand size={14} key="ie" />],
     ['transcribe', 'Transcribe', <Microphone size={14} key="tr" />],
@@ -111,6 +118,14 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
     ['studio', 'Studio tools', <MagicWand size={14} key="st" />],
   ];
 
+  if(tab==='choose')return <Capabilities setup={onSetup}
+    more={()=>{setFinishAsset(null);setChosen({tab:'studio'});setTab('studio')}}
+    open={(index,task)=>{
+      if(index===0){onChat();return}
+      const target:MediaTab=task?.id.startsWith('studio:')?'studio':
+        index===1?'image-gen':index===2?'image-edit':index===4?'audio-gen':index===5?'speak':index===6?'transcribe':'studio';
+      setFinishAsset(null);setChosen({tab:target,tool:task?.id,binding:task?.binding});setTab(target);
+    }}/>;
   return (
     <div className="wb-stack">
       <div
@@ -151,7 +166,7 @@ export function MediaView({ initialTool,initialBinding }: { initialTool?: string
             {tab === 'audio-gen' && <AudioGen initialBinding={binding} onDone={load} recipes={recipes} />}
             {tab === 'studio' && (
               <StudioTools key={finishAsset?.asset} onDone={load} assets={assets} onUploaded={load}
-                initialTool={finishAsset?.tool ?? initialTool} initialAsset={finishAsset?.asset} />
+                initialTool={finishAsset?.tool ?? (chosen?.tool?.startsWith('studio:') ? chosen.tool : initialTool?.startsWith('studio:') ? initialTool : undefined)} initialAsset={finishAsset?.asset} />
             )}
             <ErrorNote error={error} />
           </div>

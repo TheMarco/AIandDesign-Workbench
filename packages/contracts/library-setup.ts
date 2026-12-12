@@ -17,7 +17,10 @@ export interface SetupTask {
   destination: string;
   runtimeSpace: number;
   runtimeKey: string;
-  components: { key: string; remaining: number }[];
+  components: { key: string; remaining: number; reusable?: number }[];
+  needsCompiler?: boolean;
+  managed?: boolean;
+  needsRepair?: boolean;
   binding?: string;
   vision?: boolean;
 }
@@ -47,6 +50,9 @@ export interface InstallBatch {
   state: 'installing' | 'finished' | 'cancelled' | 'interrupted';
   items: BatchItem[];
   verify: boolean;
+  repair?: boolean;
+  reuse?: boolean;
+  resumeKey?: string;
 }
 
 export interface SetupResponse {
@@ -56,6 +62,8 @@ export interface SetupResponse {
   batch: InstallBatch | null;
   freeBytes: number | null;
   memoryBytes: number;
+  chip?: string;
+  importDirectory?: string;
 }
 
 export const essentials = [
@@ -65,16 +73,21 @@ export const essentials = [
   'image.flux2-klein4.generate',
 ];
 
-export function estimateSetup(tasks: SetupTask[]) {
+export function estimateSetup(tasks: SetupTask[], reuse=true, repair=false) {
   const files = new Map<string, number>();
+  const local = new Map<string, number>();
   const runtimes = new Map<string, number>();
   for (const task of tasks) {
-    if (!task.fits || task.ready) continue;
-    for (const part of task.components) files.set(part.key, part.remaining);
+    if (!task.fits || (task.ready && !repair)) continue;
+    for (const part of task.components) {
+      files.set(part.key, part.remaining);
+      if(reuse)local.set(part.key,Math.min(part.remaining,part.reusable ?? 0));
+    }
     runtimes.set(task.runtimeKey, Math.max(runtimes.get(task.runtimeKey) ?? 0, task.runtimeSpace));
   }
   const sum = (values: Map<string, number>) => [...values.values()].reduce((a, b) => a + b, 0);
-  const download = sum(files);
+  const reusable = sum(local);
+  const download = sum(files) - reusable;
   const allowance = sum(runtimes);
-  return { download, allowance, required: download + allowance + (runtimes.size ? 128 * 2 ** 20 : 0) };
+  return { download, reusable, allowance, required: download + reusable + allowance + (runtimes.size ? 128 * 2 ** 20 : 0) };
 }

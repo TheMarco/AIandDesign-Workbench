@@ -131,6 +131,57 @@ test('a failed install or output check leaves later tasks runnable, and stopping
  assert.deepEqual(stopped.items.map(i=>i.state),['ready','waiting','waiting']);
 });
 
+test('restart resumes approved work only on the same library and never replays a token',async t=>{
+ const root=mkdtempSync(path.join(os.tmpdir(),'quick-resume-')),store=new Store(root);
+ const directory=path.join(root,'library');
+ mkdirSync(directory);
+ store.set('studio-library',directory);
+ const jobs={store,inv:new Inventory(store),scheduler:{snapshot:{total:os.totalmem(),available:os.freemem(),pressure:'Normal',swap:null}}};
+ const route='/api/v1/task-setup';
+ function server(){
+   const app=Fastify();
+   taskSetupRoutes(app,jobs,async()=>{throw Error('Unexpected registration')});
+   return app;
+ }
+ let app=server();
+ let calls=0,auth:string|null=null;
+ t.mock.method(globalThis,'fetch',async(_url:string,init:RequestInit)=>{
+   calls++;
+   auth=new Headers(init.headers).get('authorization');
+   if(calls===1)await new Promise((_,reject)=>init.signal!.addEventListener('abort',()=>reject(Error('test interruption')),{once:true}));
+   return new Response(null,{status:404});
+ });
+ try{
+   const setup=(await app.inject(route)).json<SetupResponse>();
+   const plan=setup.tasks.find(t=>t.id===essentials[0])!;
+   if(!plan.fits || (setup.freeBytes??0)<estimateSetup([plan]).required){t.skip('Insufficient local disk or memory for the starter preflight');return}
+   const post=await app.inject({method:'POST',url:route+'/batch',payload:{directory,tasks:[plan.id],accepted:true,
+     token:'discard-this',autoResume:true,reuse:false}});
+   assert.equal(post.statusCode,200);
+   assert.equal(calls,1);
+   await app.close();
+   const saved=store.setting<InstallBatch|null>('task-setup-batch',null)!;
+   assert.equal(saved.state,'interrupted');
+   assert.equal(saved.items[0].state,'waiting');
+   assert.ok(!JSON.stringify(saved).includes('discard-this'));
+   store.set('studio-library',root);
+   app=server();
+   await app.listen({port:0,host:'127.0.0.1'});
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(calls,1);
+   await app.close();
+   store.set('studio-library',directory);
+   app=server();
+   await app.listen({port:0,host:'127.0.0.1'});
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(calls,2);
+   assert.equal(auth,null);
+   const last=(await app.inject(route+'/batch')).json().batch;
+   assert.equal(last.items[0].state,'failed');
+   assert.match(last.items[0].detail,/404/);
+ }finally{await app.close();store.close();rmSync(root,{recursive:true,force:true})}
+});
+
 test('publisher approval uses the official account check and handles pending access',async t=>{
  const fn=t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
    assert.equal(url,'https://huggingface.co/api/models/publisher/test/auth-check');

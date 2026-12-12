@@ -46,6 +46,7 @@
 }
 .qi-presets {
   display: flex;
+  flex-wrap: wrap;
   padding: 4px;
   gap: 3px;
   border-radius: var(--radius-lg);
@@ -135,3 +136,7 @@
   .qi-selection > .qi-caption:first-of-type { order: -2; margin: 0; }
   .qi-list-head, .qi .qi-caption { margin: 0; }
 }
+
+.qi-actions { color: var(--ink-2); font-size: var(--text-small); gap: 6px 12px; flex-wrap: wrap; }
+.qi-speed { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--ink-2); }
+.qi-speed select { font: inherit; font-size: var(--text-small); background: var(--bg-recessed); color: var(--ink); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 6px; }

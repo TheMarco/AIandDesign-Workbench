@@ -39,7 +39,7 @@ export async function nativeExecute(m:ExtraModel,prompt:string,assets:string[],o
    const input=path.join(tmp,'input.txt');writeFileSync(input,speakable(prompt),{mode:0o600});file='/usr/bin/say';args=[...(voice?['-v',voice]:[]),'-f',input,'--file-format=WAVE','--data-format=LEI16@22050','-o',wav];ctx.phase('Synthesizing speech');
   }else{
    if(!assets[0])throw new Fault('INPUT_REQUIRED','Select a local audio file.');
-   file=workerPython('faster-whisper');args=['-I',path.join(resourceDir(),process.env.WB_RESOURCES?'native-stt.py':'packages/adapters/native-stt.py'),m.path,assets[0],String(opts.language||'')];ctx.phase('Transcribing');
+   file=workerPython('faster-whisper');args=['-I','-B',path.join(resourceDir(),process.env.WB_RESOURCES?'native-stt.py':'packages/adapters/native-stt.py'),m.path,assets[0],String(opts.language||'')];ctx.phase('Transcribing');
   }
   const child=launch(file,args,tmp);
   const abort=()=>{if(child.proc.connected)child.proc.disconnect()};ctx.signal.addEventListener('abort',abort,{once:true});

@@ -1,6 +1,7 @@
 import {setTimeout as wait} from 'node:timers/promises';
 import path from 'node:path';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
+import {copyFile} from 'node:fs/promises';
 import {createReadStream,createWriteStream,readFileSync,existsSync,lstatSync,mkdirSync,realpathSync,statfsSync,statSync,renameSync,writeFileSync,rmSync} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {Readable,Transform} from 'node:stream';
@@ -23,25 +24,50 @@ export async function verifyPublisher(dir:string,p:Publisher){
  for(const f of p.files)if(!await verifyFile(inside(dir,f.name),f))throw new Fault('PIPELINE_INCOMPLETE','Missing or changed component for '+p.repo+': '+f.name);
 }
 const inFlight=new Set<string>();
-export async function acquire(p:Publisher,storageRoot:string,progress:(file:string,received:number)=>void,signal:AbortSignal,credential?:string){
+export async function acquire(p:Publisher,storageRoot:string,progress:(file:string,received:number)=>void,signal:AbortSignal,credential?:string,
+ options:{copies?:Map<string,string>;repair?:boolean}={}){
  if(!path.isAbsolute(storageRoot)||!statSync(storageRoot).isDirectory())throw Error('Select an existing model storage folder.');
  const root=realpathSync(storageRoot),key=p.repo.replaceAll('/','--')+'-'+p.revision.slice(0,12);
  const target=inside(root,key),stage=inside(root,key+'.partial');
  if(inFlight.has(target))throw new Fault('INSTALL_BUSY','An install is already in progress.',409);
  inFlight.add(target);
  try{
+  const repairs=new Set<string>();
   if(existsSync(target)){
-   for(const f of p.files){signal.throwIfAborted();progress('Checking '+f.name,0);if(!await verifyFile(inside(target,f.name),f,signal))throw new Fault('MANIFEST_MISMATCH','Existing model differs from publisher manifest: '+f.name);}
-   return target;
+   for(const f of p.files){
+     signal.throwIfAborted();progress('Checking '+f.name,0);
+     const file=inside(target,f.name);
+     if(await verifyFile(file,f,signal))continue;
+     if(!options.repair)throw new Fault('MANIFEST_MISMATCH','Existing model differs from publisher manifest: '+f.name+'. Choose Fix everything in Quick install.');
+     if(existsSync(file)&&!lstatSync(file).isFile())throw Error('Choose a physical model file for '+f.name);
+     repairs.add(f.name);
+   }
+   if(!repairs.size)return target;
   }
   mkdirSync(stage,{recursive:true,mode:0o700});const disk=statfsSync(stage);
-  const allocated=p.files.reduce((sum,f)=>{const file=inside(stage,f.name);const part=inside(stage,f.name+'.part');return sum+Math.min(f.bytes,existsSync(file)?statSync(file).size:existsSync(part)?statSync(part).size:0)},0);
+  const allocated=p.files.reduce((sum,f)=>{if(repairs.size&&!repairs.has(f.name))return sum+f.bytes;const file=inside(stage,f.name);const part=inside(stage,f.name+'.part');return sum+Math.min(f.bytes,existsSync(file)?statSync(file).size:existsSync(part)?statSync(part).size:0)},0);
   if(p.bytes-allocated+128*2**20>disk.bavail*disk.bsize)throw new Fault('DISK_UNAVAILABLE','Insufficient free space on the selected model volume.');
   let complete=0;
   for(const f of p.files){
+   if(repairs.size&&!repairs.has(f.name)){complete+=f.bytes;continue}
    signal.throwIfAborted();const final=inside(stage,f.name);mkdirSync(path.dirname(final),{recursive:true,mode:0o700});
    if(await verifyFile(final,f,signal)){complete+=f.bytes;continue}
    const part=inside(stage,f.name+'.part');
+   const local=options.copies?.get(f.name);
+   if(local && !existsSync(part)){
+     progress('Checking local copy · '+f.name,complete);
+     const tmp=inside(stage,'.copy-'+randomUUID());
+     try{
+       if(lstatSync(local,{throwIfNoEntry:false})?.isFile()){
+         await copyFile(local,tmp);
+         if(await verifyFile(tmp,f,signal)){
+           signal.throwIfAborted();
+           renameSync(tmp,final);complete+=f.bytes;progress('Reused '+f.name,complete);continue;
+         }
+       }
+     }finally{rmSync(tmp,{force:true})}
+     progress('Local file did not match · downloading '+f.name,complete);
+   }
    for(let attempt=0; ;attempt++){
     signal.throwIfAborted();
     let offset=existsSync(part)?statSync(part).size:0;
@@ -63,14 +89,27 @@ export async function acquire(p:Publisher,storageRoot:string,progress:(file:stri
     }catch(e){
      signal.throwIfAborted();
      const transient=e instanceof TypeError || (e instanceof Fault && (e.statusCode>=500||e.statusCode===429));
-     if(!transient||attempt>=2)throw e;
+     if(!transient||attempt>=5)throw e;
      progress('Reconnecting · '+f.name,complete+(statSync(part,{throwIfNoEntry:false})?.size??0));
      await wait(750*2**attempt,undefined,{signal});
     }
    }
    renameSync(part,final);complete+=f.bytes;progress(f.name,complete);
   }
-  writeFileSync(path.join(stage,'workbench-manifest.json'),JSON.stringify(p,null,2),{mode:0o600});
+  if(repairs.size){
+    // Replace only failed, manifest-owned files, after every replacement verified.
+    // Preserve existing data and never move the whole folder or unrelated files.
+    for(const name of repairs){
+      signal.throwIfAborted();
+      const dest=inside(target,name),backup=dest+'.replaced-'+randomUUID();
+      mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});
+      if(existsSync(dest))renameSync(dest,backup);
+      try{renameSync(inside(stage,name),dest)}
+      catch(e){if(existsSync(backup))renameSync(backup,dest);throw e}
+    }
+    return target;
+  }
+  writeFileSync(inside(stage,'workbench-manifest.json'),JSON.stringify(p,null,2),{mode:0o600});
   renameSync(stage,target);return target;
  }finally{inFlight.delete(target)}
 }

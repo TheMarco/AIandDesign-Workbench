@@ -41,7 +41,7 @@ export function taskPlans(host:Pick<Snapshot,'total'|'available'>,policy:MemoryP
    data.push({...spec,description:spec.description??(spec.parts.map(p=>p.repo).join(' + ')||spec.native?.map(f=>f.name).join(' + ')||''),bytes,ramBytes:Math.ceil(ramBytes),budgetBytes,fits:ramBytes<=budgetBytes,licenses});
  }
  for(const [repo,name] of Object.entries(directChatModels)){
-   add({id:'gguf:'+repo,kind:'gguf',name:repo===visionGGUF?'Chat with images using Qwen4-35B-A3B':repo.includes('Coder')?'Write and review code with Qwen3-Coder-Next':repo.includes('decision')?'Run structured decisions with Decision-4B':'Chat locally with a small Qwen model',group:'Chat and code',runtime:'llama.cpp',parts:[entries[repo]],description:name});
+   add({id:'gguf:'+repo,kind:'gguf',name:repo.startsWith('bartowski/')?name:repo===visionGGUF?'Chat with images using Qwen4-35B-A3B':repo.includes('Coder')?'Write and review code with Qwen3-Coder-Next':repo.includes('decision')?'Run structured decisions with Decision-4B':'Chat locally with a small Qwen model',group:'Chat and code',runtime:'llama.cpp',parts:[entries[repo]],description:name});
  }
  const recipes=catalog().filter(r=>r.source.weights&&entries[r.source.weights]&&r.validation_status!=='unavailable');
  for(const [id,name] of Object.entries(recipeNames)){

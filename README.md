@@ -4,9 +4,17 @@
 
 A free, open-source Mac app for working with local AI models. Ask questions about a folder of documents, have a coding agent prepare a patch, edit a product image, or turn a voice memo into a spoken recap. Each run keeps its inputs, model, and output together so you can see what happened and pick up where you left off.
 
-**Apple silicon · Build from source · Optional LM Studio · MIT license**
+**Apple silicon · macOS desktop app · Optional LM Studio · MIT license**
 
-[Install on your Mac](#install-from-source-on-an-apple-silicon-mac) · [Choose a chat model](#choose-how-to-run-chat) · [Browse the user guide](docs/user-guide.md) · [Read the license](LICENSE)
+[Download for Mac](https://github.com/TheMarco/AIandDesign-Workbench/releases/latest/download/Local-AI-Workbench-Apple-Silicon.dmg) · [Choose a chat model](#choose-how-to-run-chat) · [Browse the user guide](docs/user-guide.md) · [Read the license](LICENSE)
+
+## Get started
+
+1. [Download the Apple silicon installer](https://github.com/TheMarco/AIandDesign-Workbench/releases/latest/download/Local-AI-Workbench-Apple-Silicon.dmg), open it, and drag **Local AI Workbench** to **Applications**.
+2. Open the app and choose **Recommended for your Mac**. Workbench checks installed memory, your model budget and free disk space. Choose a drive, review the terms and click **Install**. For an immediate demo, choose **Try macOS speech**.
+3. Start in **Chat** or **Create**. Use **Models → Quick install** to add capabilities later. **Settings → General → Check for updates** checks GitHub for a new installer and verifies it before opening.
+
+The app bundles its coordinator and installs task runtimes as needed. Most tasks require no developer tools. The optional Stable Fast 3D worker builds native extensions and requires Apple's Command Line Tools. Some publishers require account approval or limit use by region. [Build from source instead](#install-from-source-on-an-apple-silicon-mac)
 
 ## Why I built Workbench
 
@@ -54,13 +62,15 @@ open "$HOME/Applications/Local AI Workbench.app"
 
 If you used **Code → Download ZIP**, unzip it, type `cd ` in Terminal, drag the extracted folder into the window, and press Return. Then run the last two commands above. To inspect missing prerequisites, run `bash scripts/setup-mac.sh --check`. For a build that stays inside your checkout, run `bash scripts/setup-mac.sh --build-only`. The installer pins Node, pnpm and Rust and checks that the SQLite native module loads.
 
-**First result.** Open **Media → Speak**, enter a sentence, leave **Voice** blank and click **Synthesize**. Play the WAV in Media.
+**First result.** Open **Create → Read aloud**, enter a sentence, leave **Voice** blank and click **Synthesize**. Play the WAV in Create.
 
 ## Download models and tools together
 
 1. Click **Download everything…** on the Workbench setup screen or open **Models → Quick install**.
-2. Choose **Everything** for all compatible setup tasks, **Essentials** for local chat, speech, transcription and image generation, or **Custom** to pick individual tasks.
+2. Choose **Recommended** for a selection based on available storage and memory, **Everything** for all compatible setup tasks, **Essentials** for local chat, speech, transcription and image generation, or **Custom** to pick individual tasks.
 3. Check the space estimate. **Change folder…** lets you use a removable drive. Review the publisher terms, accept them if you agree, then click **Install**. Workbench downloads the weights and runtimes, registers them and runs sample checks if enabled.
+
+**Find existing models…** lets you point at a folder on another disk. Workbench verifies matching copies and leaves originals in place. **Fix everything** reviews repairs before making changes. With automatic resume enabled, approved downloads can continue after restarting on the same drive.
 
 You can skip restricted models and add them later with a Hugging Face read token. MiniMax H3 requires a separate region check. Keep Workbench open during setup. If interrupted, reconnect the same drive and use **Resume setup** to reuse files in that folder. Standalone apps such as LM Studio and ComfyUI and catalog entries without setup tasks are separate. [Quick install walkthrough](docs/user-guide.md#install-multiple-models-and-tools)
 
@@ -85,7 +95,7 @@ Open **Models → Set up a task**, choose **Chat locally with a small Qwen model
 
 | What you can set up | Examples |
 | --- | --- |
-| Chat, code and decisions | Small standalone Qwen chat, Qwen3-Coder-Next, Decision-4B |
+| Chat, code and decisions | Qwen2.5 chat in 1.5B, 7B and 14B sizes, Qwen3-Coder-Next, Decision-4B |
 | Images and video | FLUX.2 and FLUX.3 Klein, Z-Image Turbo, Krea 2 Turbo, Ideogram 4.6 Dev image generation and editing, Real-ESRGAN 4× upscaling, Wan 2.2 video, and video with synchronized sound using LTX-2.3 Distilled or MiniMax H3 |
 | Image analysis and 3D | SAM subject masks, Depth Anything depth maps, Stable Fast 3D textured GLB for Blender |
 | Documents and search | Granite Docling PDF or image to Markdown, local Qwen embeddings and reranking over a granted project |

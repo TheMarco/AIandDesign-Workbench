@@ -4,16 +4,16 @@
 
 ### Get your first local reply
 
-After building from source, open **Finder → Go → Go to Folder**, enter **~/Applications**, and open **Local AI Workbench.app**. Choose **Set up Workbench** on the Workbench screen to see your Mac’s RAM, model budget, download folder and detected runtimes. You can return to this panel after dismissing it. **User guide** is in the sidebar, and **Help for this screen** opens a recipe alongside your current form.
+Open **Local AI Workbench** from Applications. If you built from source, look in **~/Applications**. On the first screen, choose **Recommended for your Mac**. Review the folder, model download size, estimated time and space needed. Confirm the terms if you agree and click **Install**.
 
-**Try the app immediately.** Open **Media → Speak**, enter **Hello from my Mac**, leave **Voice** blank and click **Synthesize**. Play the recording in Media. This uses the system voice and works before you install any model.
+To try Workbench immediately, choose **Try macOS speech**, enter **Hello from my Mac**, leave **Voice** blank and click **Synthesize**. This uses a system voice and needs no model download.
 
-For chat, follow [Connect LM Studio for chat](#connect-lm-studio-for-chat) if you want LM Studio to manage text models, or [Run text models without LM Studio](#run-text-models-without-lm-studio) for a standalone starter. Once you have one available model:
+1. After setup, click **Open** on the chat result or select **Chat**. Leave the model on **Auto**.
+2. Enter **Make a packing checklist for a ceramic cup, tissue paper and shipping label.** Click **Send**.
+3. Ask **Add a step for checking the address** in the same conversation.
+4. Open **Activity** to expand a result, collapse a long answer or remove a run. Open **Create** to see other tasks and which ones are ready.
 
-1. Open **Workbench**. Choose **New chat**, set **Operation** to **Chat**, and leave **Profile** on **Auto**.
-2. In **Task**, enter **Turn these notes into a packing checklist: ceramic cup, tissue paper, shipping label.** Expand **Model & routing** and click **Preview route**. Read the selected model and the reason.
-3. Click **Send**. Read **Latest run**, then ask **Add a step for checking the address** in the same session. Both messages should contribute to the revised checklist.
-4. Open **Runs** to find the finished job later. **Workbench → Sessions** reopens the conversation. If the preview found no model, follow [Connect LM Studio for chat](#connect-lm-studio-for-chat) or [Run text models without LM Studio](#run-text-models-without-lm-studio).
+**Models → Quick install** reopens setup. **Settings → General → Check for updates** contacts GitHub only when you ask. If an update is available, download and open the verified installer, quit the app and drag the new copy into Applications. Your model library stays in place.
 
 A **model** is the set of learned weights on disk. A **runtime** is the program that executes those weights. A **loaded instance** occupies memory and can answer requests. Workbench chooses a compatible instance or starts a supported worker, puts your task in a queue, and saves the result. For a picture or audio clip, the saved file is called an **asset**. A run records how it was produced.
 
@@ -129,11 +129,13 @@ LM Studio also supports MCP search providers. Its tool confirmation lets you ins
 
 Open **Models → Quick install**. The **Download everything…** shortcut on the Workbench setup screen opens the same review with **Everything** selected. Downloads start only when you click **Install**.
 
-1. Choose **Essentials** for local chat, speech, transcription and image generation. **Everything** includes all setup tasks that fit this Mac’s memory budget. **Custom** lets you select individual tasks. Expand a group to see its models and memory estimates.
-2. Check the library location and available space. Use **Change folder…** to pick another folder or a removable drive. Workbench looks for existing files in that library and counts shared components once. Models you keep in other folders may need a separate setup.
+1. **Recommended** checks RAM and available storage, prioritizes chat and adds compatible tools. Choose **Essentials** for local chat, speech, transcription and image generation. **Everything** includes all setup tasks that fit this Mac’s memory budget. **Custom** lets you select individual tasks. Expand a group to see its models and memory estimates.
+2. Check the library location and available space. Use **Change folder…** to pick another folder or a removable drive. Workbench looks for existing files in that library and counts shared components once. Use **Find existing models…** for a custom folder or removable drive. Workbench can copy matching files from known libraries, Hugging Face snapshots and LM Studio. It checks each file before use and leaves the source in place. Download times assume the speed you select and exclude tools and verification.
 3. For restricted models, follow the publisher links to request access and paste one authorized Hugging Face read token for this batch. Without a token, setup skips those tasks and continues with the others. Only include MiniMax H3 if its license covers your region and use.
 4. Review the terms for the selected tasks and accept them if you agree. Keep **Test after installation** on to run local samples and see them in **Activity**. Click **Install**. Keep the app open while you work in other views.
-5. Return to **Quick install** to see progress or **Stop setup**. Use **Resume setup** to review unfinished tasks on the same drive. Re-enter a token if needed. **View results** shows which tasks passed a test or still need a sample. Open **Verify offline library** to supply a missing file or choose a Knowledge folder.
+5. With **Resume after restarting** enabled, Workbench resumes unfinished, unrestricted installs on the same drive when the app reopens. If setup changed or needs a new token, review it first. Return to **Quick install** to see progress or **Stop setup**. Use **Resume setup** to review unfinished tasks on the same drive. Re-enter a token if needed. **View results** shows which tasks passed a test or still need a sample. Open **Verify offline library** to supply a missing file or choose a Knowledge folder.
+
+Use **Fix everything** to review missing files, failed checks and disconnected runtimes. With no known problems you can recheck the managed library. Repair preserves replaced model files beside their replacements, so allow extra space. Reconnect a missing drive before repairing it. If a task says **Needs more RAM**, choose a smaller model or another capability.
 
 Quick install covers the models and tools in Workbench setup tasks. For other downloads, open **Catalog**. Configure external apps such as LM Studio and ComfyUI under **Runtimes & Setup**.
 

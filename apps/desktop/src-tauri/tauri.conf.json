@@ -1,5 +1,5 @@
 {
-  "$schema":"https://schema.tauri.app/config/2","productName":"Local AI Workbench","version":"0.1.1","identifier":"studio.localai.workbench",
+  "$schema":"https://schema.tauri.app/config/2","productName":"Local AI Workbench","version":"0.2.0","identifier":"studio.localai.workbench",
   "build":{"frontendDist":"../../../dist/web"},
   "app":{"windows":[{"title":"Local AI Workbench","width":1180,"height":800,"minWidth":760,"minHeight":540}],"security":{"csp":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'none'; object-src 'none'"}},
   "bundle":{"active":true,"targets":["app"],"icon":["icons/workbench.icns","icons/icon.png"],"resources":{"resources/":"workbench/"},"macOS":{"minimumSystemVersion":"13.0","infoPlist":"Info.plist"}}

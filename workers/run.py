@@ -329,7 +329,7 @@ def do_execute(req_id, req):
         env.update(OFFLINE_ENV)
         try:
             proc = subprocess.Popen(
-                [sys.executable, "-I", CHILD_SCRIPT, job_path, prog_path],
+                [sys.executable, "-I", "-B", CHILD_SCRIPT, job_path, prog_path],
                 stdout=subprocess.DEVNULL, stderr=log_fh,
                 stdin=subprocess.DEVNULL, env=env,
                 start_new_session=False)
@@ -357,7 +357,8 @@ def do_execute(req_id, req):
     if was_cancel:
         err(req_id, "cancelled by supervisor", data={"cancelled": True})
     elif rc != 0:
-        err(req_id, "worker exited status %s; see %s" % (rc, log_path))
+        # The coordinator removes the job folder as soon as we return.
+        err(req_id, "The local engine stopped (status %s). Open Models → Quick install → Fix everything to check the model and runtime." % rc)
 
 
 def stop_active(grace=5.0):

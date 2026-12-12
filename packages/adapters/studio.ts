@@ -160,7 +160,7 @@ export async function runStudio(store:Store,t:Task,ctx:RuntimeContext,source?:st
    }else{
      for(const p of parts)await verifyPublisher(componentDir(library,p),p);
      const dirs=parts.map(p=>componentDir(library,p)),python=path.join(library,'.workbench-envs',tool.family!,'bin/python');
-     const args=['-I',path.join(resourceDir(),'workers',tool.worker!)];
+     const args=['-I','-B',path.join(resourceDir(),'workers',tool.worker!)];
      if(tool.id!=='search')args.push(tool.id);
      args.push('--model',dirs[0],'--input',source??input,'--output',out);
      if(tool.id==='ideogram'){

@@ -1,3 +1,4 @@
+mod updates;
 mod credential;
 mod blender;
 mod export;
@@ -19,6 +20,13 @@ fn open_publisher(url: String) -> Result<(), String> {
         return Err("Choose a publisher link from setup.".into());
     }
     Command::new("/usr/bin/open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn install_mesh_prerequisite() -> Result<(), String> {
+    Command::new("/usr/bin/xcode-select").arg("--install").status()
+        .map_err(|e| e.to_string())?.success().then_some(())
+        .ok_or_else(|| "Check Software Update for Apple's Command Line Tools.".to_string())
 }
 
 fn main() {
@@ -43,7 +51,7 @@ fn main() {
             app.manage(Service { connection, process: Mutex::new(child) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![bootstrap, open_publisher, blender::open_blender_reference, export::save_output, credential::configure_lm_token,capture::start_capture,capture::stop_capture])
+        .invoke_handler(tauri::generate_handler![bootstrap, install_mesh_prerequisite, updates::check_update, updates::download_update, open_publisher, blender::open_blender_reference, export::save_output, credential::configure_lm_token,capture::start_capture,capture::stop_capture])
         .build(tauri::generate_context!()).expect("Could not open Local AI Workbench");
     app.run(|handle,event| if let tauri::RunEvent::Ready = event {
         // AppKit dispatches Ready on the main thread after native initialization.

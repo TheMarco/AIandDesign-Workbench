@@ -27,7 +27,7 @@ export TMPDIR="$tmp" XDG_CACHE_HOME="$cache" HF_HOME="$cache/huggingface" TORCH_
 mkdir -p "$base" "$tmp"
 signature=$(cat "$lock" "$0" | /usr/bin/shasum -a 256 | cut -d' ' -f1)
 marker="$base/$family/.workbench-ready"
-if [ -x "$base/$family/bin/python" ] && [ -f "$marker" ] && [ "$(cat "$marker")" = "$signature" ]; then
+if [ "${5:-normal}" != repair ] && [ -x "$base/$family/bin/python" ] && [ -f "$marker" ] && [ "$(cat "$marker")" = "$signature" ]; then
   echo "Using the installed $family runtime."
   exit 0
 fi
@@ -37,7 +37,11 @@ echo "Setting up $family in $library ..."
 python="$base/$family/bin/python"
 # Locked, hash-pinned sync: locks without hashes are rejected here so a
 # stale lock can never silently install unpinned packages.
-"$uv_bin" pip sync --python "$python" --require-hashes "$lock"
+if [ "${5:-normal}" = repair ]; then
+  "$uv_bin" pip sync --reinstall --python "$python" --require-hashes "$lock"
+else
+  "$uv_bin" pip sync --python "$python" --require-hashes "$lock"
+fi
 
 case "$family" in
   studio-parakeet|studio-sound)

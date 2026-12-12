@@ -70,7 +70,7 @@ export async function optionalExecute(store:Store,m:ExtraModel,prompt:string,inp
    const settings={prompt,width:Number(opts.width??1024),height:Number(opts.height??1024),steps:Number(opts.steps??20),seed:Number(opts.seed??randomInt(2**32))};
    const config=path.join(work,'request.json'),out=path.join(work,'result.png');writeFileSync(config,JSON.stringify(settings),{mode:0o600});
    ctx.phase('Generating in private ComfyUI');
-   await owned('/usr/bin/python3',['-I',path.join(resourceDir(),'workers/comfy_local.py'),b.binary,b.repository,m.path,config,out],work,ctx);
+   await owned('/usr/bin/python3',['-I','-B',path.join(resourceDir(),'workers/comfy_local.py'),b.binary,b.repository,m.path,config,out],work,ctx);
    const png=readFileSync(out);if(png.toString('hex',0,8)!=='89504e470d0a1a0a'||png.readUInt32BE(16)!==settings.width||png.readUInt32BE(20)!==settings.height)throw Error('Invalid image returned by ComfyUI.');
    const manifest={...settings,model:m.id,fingerprint:m.fingerprint,operation:'image.generate',runtime:'ComfyUI '+comfyRevision,inputs:[],final:true};
    return {...manifest,assetId:store.put('SDXL image.png','image/png',png,manifest).id};

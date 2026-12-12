@@ -657,7 +657,7 @@ export function ModelsView({
     | 'Runtimes & Setup'
     | 'Verify offline library';
   const sections: ModelSection[] = ['Quick install', 'Catalog', 'Set up a task', 'Installed models', 'Runtimes & Setup', 'Verify offline library'];
-  const preset = startInSetup === 'everything' || startInSetup === 'essentials' ? startInSetup : null;
+  const preset = startInSetup === 'everything' || startInSetup === 'essentials' || startInSetup === 'recommended' || startInSetup === 'custom' ? startInSetup : null;
   const [section, setSection] = useState<ModelSection>(startInSetup != null && !preset ? 'Set up a task' : 'Quick install');
   const [setupChoice,setSetupChoice]=useState(preset ? '' : startInSetup ?? '');
   function showSetup(id: string) {
@@ -732,7 +732,7 @@ export function ModelsView({
           </button>
         ))}
       </nav>
-      {section === 'Quick install' && <QuickInstall initial={preset ?? 'essentials'} onReady={onReady}
+      {section === 'Quick install' && <QuickInstall initial={preset ?? 'recommended'} onReady={onReady}
         onChanged={() => { void load(); onStatusChanged?.(); }}
         onVerify={id => { setSetupChoice(id); setSection('Verify offline library'); document.getElementById('wb-main')?.scrollTo(0, 0); }} />}
       {section === 'Runtimes & Setup' && (

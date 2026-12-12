@@ -8,6 +8,7 @@ import Fastify from 'fastify';
 import { Store } from '../packages/storage';
 import { defaults } from '../packages/adapters/inventory';
 import { offlineLibraryRoutes, smokeSpecFor, verifyFiles } from '../apps/service/offline-library';
+import { reuseSample, sampleDocumentPdf, sampleToneWav } from '../apps/service/setup-samples';
 
 function tinyFile(dir: string, name: string, body: string) {
   const full = path.join(dir, name);
@@ -163,6 +164,82 @@ test('interrupted scans recover and unknown cancels return 404', async () => {
     assert.match(snap.scan.error, /Recheck/i);
     const missing = await app.inject({ method: 'POST', url: '/api/v1/offline-library/cancel', payload: { id: randomUUID() } });
     assert.equal(missing.statusCode, 404);
+  } finally {
+    await app.close();
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('setup samples are deterministic and structurally valid', () => {
+  const a = sampleToneWav();
+  const b = sampleToneWav();
+  assert.deepEqual(a, b);
+  assert.equal(a.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(a.toString('ascii', 8, 12), 'WAVE');
+  assert.equal(a.readUInt32LE(40), a.length - 44);
+  assert.ok(a.length > 44);
+  const pdf = sampleDocumentPdf();
+  const text = pdf.toString('latin1');
+  assert.ok(text.startsWith('%PDF-1.4\n'));
+  assert.ok(text.endsWith('%%EOF'));
+  const xrefAt = text.indexOf('startxref\n');
+  const xref = Number(text.slice(xrefAt + 10).split('\n')[0]);
+  const section = text.slice(xref, xrefAt);
+  assert.ok(section.startsWith('xref\n0 6\n'));
+  const offsets = section.split('trailer')[0].trim().split('\n').slice(3).map((line) => Number(line.slice(0, 10)));
+  assert.equal(offsets.length, 5);
+  offsets.forEach((off, i) => assert.ok(text.startsWith(i + 1 + ' 0 obj', off)));
+});
+
+test('reuseSample never reuses a missing cached asset', () => {
+  let made = 0;
+  const make = () => 'new-' + (made += 1);
+  assert.equal(reuseSample(undefined, () => true, make), 'new-1');
+  assert.equal(reuseSample('kept', () => true, make), 'kept');
+  assert.equal(made, 1);
+  assert.equal(reuseSample('kept', () => false, make), 'new-2');
+  assert.equal(reuseSample('gone', () => { throw Error('no store'); }, make), 'new-3');
+});
+
+test('smoke specs gate document and search inputs', () => {
+  const docNeeds = smokeSpecFor({ id: 'studio:document', kind: 'studio' } as never);
+  assert.match((docNeeds as { needsInput: string }).needsInput, /document/i);
+  const doc = smokeSpecFor({ id: 'studio:document', kind: 'studio' } as never, true);
+  assert.equal((doc as { operation: string }).operation, 'studio.tool');
+  const searchNeeds = smokeSpecFor({ id: 'studio:search', kind: 'studio' } as never, true);
+  assert.match((searchNeeds as { needsInput: string }).needsInput, /indexed|knowledge|folder/i);
+  const search = smokeSpecFor({ id: 'studio:search', kind: 'studio' } as never, false, 'source-1');
+  assert.equal((search as { operation: string }).operation, 'studio.tool');
+  assert.ok('options' in search);
+  assert.equal(search.options.sourceId, 'source-1');
+});
+
+test('batch check uses a synthetic search source and skips unbound tasks', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'offline-batch-'));
+  const store = new Store(root);
+  const app = Fastify();
+  app.setErrorHandler((e: unknown, _req, reply) => {
+    const err = e as { statusCode?: number; code?: string; message?: string };
+    void reply.code(err.statusCode || 400).send({ code: err.code || 'REQUEST_FAILED', message: err.message });
+  });
+  let submitted = 0;
+  const inv = { models: [], settings: () => defaults } as never;
+  const check = offlineLibraryRoutes(app, {
+    store, inv, submit: () => { submitted += 1; throw Error('must not submit'); }, cancel: () => ({}),
+  } as never);
+  try {
+    const search = await check({ id: 'studio:search', kind: 'studio' } as never, root, new AbortController().signal);
+    assert.equal(search.state, 'skipped');
+    assert.match(search.detail, /binding/i);
+    const document = await check({ id: 'studio:document', kind: 'studio' } as never, root, new AbortController().signal);
+    assert.equal(document.state, 'skipped');
+    assert.notEqual(document.state, 'passed');
+    const mesh = await check({ id: 'studio:mesh', kind: 'studio' } as never, root, new AbortController().signal);
+    assert.equal(mesh.state, 'skipped');
+    assert.notEqual(mesh.state, 'passed');
+    assert.equal(submitted, 0);
+    await assert.rejects(check({ id: 'studio:mesh', kind: 'studio' } as never, root, AbortSignal.abort()));
   } finally {
     await app.close();
     store.close();

@@ -1,4 +1,4 @@
-import {mkdirSync,copyFileSync,cpSync,chmodSync,existsSync} from 'node:fs';
+import {rmSync,mkdirSync,copyFileSync,cpSync,chmodSync,existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import path from 'node:path';
@@ -6,7 +6,12 @@ const require=createRequire(import.meta.url);
 if(process.arch!=='arm64'||process.platform!=='darwin'||process.version!=='v22.23.4')throw Error('Packaging requires arm64 macOS and Node 22.23.4');
 execFileSync(process.execPath,['scripts/build.mjs'],{stdio:'inherit'});
 const base=path.resolve('apps/desktop/src-tauri/resources');
+// A release must contain just the resources for this build.
+rmSync(base,{recursive:true,force:true});
 mkdirSync(base,{recursive:true});
+copyFileSync('LICENSE',path.join(base,'LICENSE'));
+const nodeLicense=path.resolve(path.dirname(process.execPath),'../LICENSE');
+if(existsSync(nodeLicense))copyFileSync(nodeLicense,path.join(base,'NODE-LICENSE'));
 copyFileSync(process.execPath,path.join(base,'node'));chmodSync(path.join(base,'node'),0o755);
 copyFileSync('packages/adapters/native-stt.py',path.join(base,'native-stt.py'));
 copyFileSync('dist/process-info',path.join(base,'process-info'));
@@ -15,5 +20,5 @@ for(const name of ['service.cjs','cli.cjs'])if(existsSync('dist/'+name))copyFile
 copyFileSync(path.resolve(path.dirname(require.resolve('better-sqlite3/package.json')),'build/Release/better_sqlite3.node'),path.join(base,'better_sqlite3.node'));
 mkdirSync(path.join(base,'scripts'),{recursive:true});
 copyFileSync('scripts/setup-studio-worker.sh',path.join(base,'scripts/setup-studio-worker.sh'));
-for(const name of ['workers','recipes','environments'])if(existsSync(name))cpSync(name,path.join(base,name),{recursive:true,filter:file=>!file.includes('__pycache__')});
+for(const name of ['workers','recipes','environments'])if(existsSync(name))cpSync(name,path.join(base,name),{recursive:true,filter:file=>!file.includes('__pycache__')&&!path.basename(file).startsWith('.')});
 execFileSync(path.resolve('node_modules/.bin/tauri'),['build','--bundles','app',...process.argv.slice(2)],{cwd:'apps/desktop',stdio:'inherit'});

@@ -18,6 +18,7 @@ Existing local dirs are returned as-is by get_model_path: no Hub fetch.
 """
 
 import os
+from contextlib import contextmanager
 
 from ._common import check_wav, local_dir, need_runtime, out_path
 
@@ -62,6 +63,30 @@ def _transcribe(job, send):
     return data
 
 
+@contextmanager
+def _voice_data(kokoro):
+    # eSpeak aborts the process when its native data path is too long. A
+    # symlink won't help because phonemizer resolves it before initialization.
+    if not kokoro:
+        yield
+        return
+    import espeakng_loader
+    import shutil
+    import tempfile
+    from misaki.espeak import EspeakWrapper
+    data = espeakng_loader.get_data_path()
+    if len(os.fsencode(os.path.realpath(data))) < 140:
+        yield
+        return
+    with tempfile.TemporaryDirectory(prefix="wb-voice-", dir="/private/tmp") as temp:
+        short_path = shutil.copytree(data, os.path.join(temp, "espeak-ng-data"))
+        EspeakWrapper.set_data_path(short_path)
+        try:
+            yield
+        finally:
+            EspeakWrapper.set_data_path(data)
+
+
 def _synthesize(job, send):
     need_runtime(("mlx_audio",), "audio.kokoro-82m")
     from mlx_audio.tts.generate import generate_audio
@@ -70,11 +95,12 @@ def _synthesize(job, send):
     name = "%s-speech" % job.get("id", "job")
     kokoro = opts.get("recipe") == "audio.kokoro-82m"
     voice = opts.get("voice") or ("af_heart" if kokoro else "Vivian")
-    ok = generate_audio(job.get("prompt", ""), model=job["modelPath"],
-                        output_path=job["outputDir"], file_prefix=name,
-                        audio_format="wav", verbose=False, join_audio=True,
-                        voice=voice,
-                        lang_code=opts.get("language", "a" if kokoro else "en"))
+    with _voice_data(kokoro):
+        ok = generate_audio(job.get("prompt", ""), model=job["modelPath"],
+                            output_path=job["outputDir"], file_prefix=name,
+                            audio_format="wav", verbose=False, join_audio=True,
+                            voice=voice,
+                            lang_code=opts.get("language", "a" if kokoro else "en"))
     out = os.path.join(job["outputDir"], name + ".wav")
     if not ok or not os.path.exists(out):
         raise RuntimeError("mlx-audio TTS produced no audio")

@@ -49,7 +49,7 @@ export function catalogRoutes(app:FastifyInstance,jobs:Jobs,registerRecipe:Regis
   app.get(base+'/setup',async()=>{
     if(!inv.models.length)await inv.refresh();
     const host=await memory();
-    return {totalBytes:host.total,availableBytes:host.available,budgetBytes:memoryBudget(host.total,inv.settings()),
+    return {chip:os.cpus()[0]?.model,totalBytes:host.total,availableBytes:host.available,budgetBytes:memoryBudget(host.total,inv.settings()),
       modelDirectory:studioLibrary(store),lmConnected:inv.connected,llamaInstalled:!!llamaBinary()||inv.models.some(m=>m.runtime==='llama.cpp'&&m.available),
       chatReady:inv.models.some(m=>m.available&&m.operations.includes('chat')),
       voiceReady:inv.models.some(m=>m.available&&m.runtime==='macOS Speech')};

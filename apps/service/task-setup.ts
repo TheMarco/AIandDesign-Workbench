@@ -1,5 +1,6 @@
 import path from 'node:path';
 import os from 'node:os';
+import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {chmodSync,copyFileSync,existsSync,lstatSync,mkdirSync,readFileSync,realpathSync,renameSync,rmSync,statfsSync,statSync,writeFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
@@ -17,6 +18,7 @@ import {resourceDir,Settings} from '../../packages/adapters/inventory';
 import {launch} from '../../packages/adapters/execute';
 import {taskPlans,type TaskPlan} from '../../packages/adapters/task-plans';
 import {estimateSetup, type InstallBatch, type InstallInfo as Install, type SetupResponse, type SetupTask} from '../../packages/contracts/library-setup';
+import {discoverCopies,type LocalCopies} from '../../packages/adapters/local-copies';
 import {runBatch} from './setup-batch';
 import type {SmokeOutcome} from './offline-library';
 
@@ -59,17 +61,20 @@ async function command(file:string,args:string[],library:string,signal:AbortSign
  }finally{signal.removeEventListener('abort',abort);abort();await child.done}
 }
 type Archive={repo:string;version:string;url:string;file:string;sha256:string;bytes:number;strip:number;entry:string};
-async function runtimeArchive(key:'uv'|'llama'|'openmp',library:string,signal:AbortSignal,progress:(s:string)=>void){
+async function runtimeArchive(key:'uv'|'llama'|'openmp',library:string,signal:AbortSignal,progress:(s:string)=>void,repair=false){
  const archives=JSON.parse(readFileSync(path.join(resourceDir(),'recipes/setup-runtimes.json'),'utf8')) as Record<string,Archive>;
  const a=archives[key],envs=ownedDir(library,'.workbench-envs'),dest=path.join(envs,key+'-'+a.version);
- if(physicalDir(dest)&&existsSync(path.join(dest,a.entry)))return dest;
+ if(!repair&&physicalDir(dest)&&existsSync(path.join(dest,a.entry)))return dest;
  const pkg:Publisher={repo:a.repo,revision:a.sha256,license:null,gated:false,bytes:a.bytes,files:[{name:a.file,url:a.url,bytes:a.bytes,sha256:a.sha256}]};
- const archive=await acquire(pkg,envs,(file,n)=>progress(file+' · '+Math.round(100*n/a.bytes)+'%'),signal);
+ const archive=await acquire(pkg,envs,(file,n)=>progress(file+' · '+Math.round(100*n/a.bytes)+'%'),signal,undefined,{repair});
  const stage=ownedDir(envs,'.unpack-'+randomUUID());
  try{
    await command('/usr/bin/tar',['-xf',path.join(archive,a.file),'-C',stage,'--strip-components',String(a.strip)],library,signal,progress);
    if(!existsSync(path.join(stage,a.entry)))throw Error('The verified runtime archive is missing '+a.entry);
-   renameSync(stage,dest);return dest;
+   const backup=dest+'.replaced-'+randomUUID();
+   if(physicalDir(dest))renameSync(dest,backup);
+   try{renameSync(stage,dest)}catch(e){if(existsSync(backup))renameSync(backup,dest);throw e}
+   return dest;
  }finally{rmSync(stage,{recursive:true,force:true})}
 }
 export async function checkPublisherAccess(url:string,token:string|undefined,signal:AbortSignal){
@@ -106,12 +111,13 @@ function freeSpace(directory:string){
    return disk.bavail*disk.bsize;
  }catch{return null}
 }
-function components(plan:TaskPlan,directory:string){
+function components(plan:TaskPlan,directory:string,copies?:LocalCopies){
  if(plan.native)return plan.native.map(file=>{
    const stat=lstatSync(path.join(directory,'draw-things',file.name),{throwIfNoEntry:false});
    return {key:'native/'+file.name,remaining:stat?.isFile()&&stat.size===file.bytes?0:file.bytes};
  });
- return plan.parts.map(part=>({key:part.repo+'@'+part.revision,remaining:remaining(part,directory)}));
+ return plan.parts.map(part=>({key:part.repo+'@'+part.revision,remaining:remaining(part,directory),
+   reusable:part.files.reduce((n,f)=>n+(copies?.get(part.repo)?.has(f.name)&&!existsSync(path.join(componentDir(directory,part),f.name))?f.bytes:0),0)}));
 }
 type OutputCheck=(plan:TaskPlan,directory:string,signal:AbortSignal)=>Promise<SmokeOutcome>;
 export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'> & {scheduler:Pick<Jobs['scheduler'],'snapshot'>},register:Register,checkOutput?:OutputCheck){
@@ -138,7 +144,11 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
    saveBatch();
  }
  if(install?.state==='installing'){install.state='failed';install.error='Workbench closed during setup. Retry on this drive to reuse downloaded files.';save()}
- app.addHook('onClose',async()=>{controller?.abort();await running});
+ app.addHook('onClose',async()=>{
+   const active=batch?.state==='installing'?batch:null;
+   controller?.abort();await running;
+   if(active && active.state==='cancelled' && active.resumeKey){active.state='interrupted';saveBatch()}
+ });
  function plans(){return taskPlans({total:os.totalmem(),available:jobs.scheduler.snapshot.available},inv.settings())}
  function ready(p:TaskPlan,dir:string){
    if(store.setting('task-library:'+p.id,'')!==dir||!physicalDir(dir)||store.setting('task-revision:'+p.id,'')!==revision(p))return false;
@@ -154,23 +164,40 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
    if(!existsSync(path.join(dir,'.workbench-envs',p.family!,'bin/python'))||!existsSync(path.join(dir,'.workbench-envs',p.family!,'.workbench-ready')))return false;
    return p.kind!=='recipe'||p.recipes!.every(id=>store.setting<{id:string;path:string}[]>('installed-recipes',[]).some(m=>m.id===id&&m.path===componentDir(dir,p.parts[0])));
  }
- function describe(p:TaskPlan,directory:string):SetupTask{
+ let importDirectory:string|undefined;
+ function discover(all:TaskPlan[],directory:string){
+   const roots=[...inv.settings().modelRoots,...store.setting<{path:string}[]>('installed-recipes',[]).map(m=>m.path)];
+   for(const p of all){
+     const old=store.setting('task-library:'+p.id,'');
+     if(old&&old!==directory)roots.push(old);
+   }
+   if(importDirectory)roots.push(importDirectory);
+   return discoverCopies(all.flatMap(p=>p.parts),directory,[...new Set(roots)]);
+ }
+ const hasCompiler=()=>process.platform==='darwin' && spawnSync('/usr/bin/xcode-select',['-p'],{timeout:2500}).status===0;
+ function describe(p:TaskPlan,directory:string,copies?:LocalCopies):SetupTask{
    const current=ready(p,directory);
    const old=store.setting('task-library:'+p.id,directory);
-   const parts=components(p,directory);
+   const parts=components(p,directory,copies);
+   const managed=store.setting('task-library:'+p.id,'')===directory;
+   const failure=batch?.directory===directory?batch.items.find(i=>i.id===p.id):undefined;
+   const failed=failure?.state==='failed'||failure?.check?.state==='failed'||(install?.directory===directory&&install.task===p.id&&install.state==='failed');
+   const present=parts.length>0&&parts.every(part=>part.remaining===0);
+   const needsRepair=failed||(!current&&(managed||present));
    return {id:p.id,name:p.name,group:p.group,description:p.description,bytes:p.bytes,runtime:p.runtime,
      runtimeSpace:runtimeSpace(p),runtimeKey:p.family??p.runtime,components:parts,
      ramBytes:p.ramBytes,budgetBytes:p.budgetBytes,fits:p.fits,licenses:p.licenses,destination:directory,ready:current,
      installed:old===directory?current:ready(p,old),
-     onDisk:p.kind==='recipe' && p.parts.every(part=>componentFilesPresent(directory,part)),
+     onDisk:present,managed,needsRepair,
+     needsCompiler:p.id==='studio:mesh'&&!current&&!hasCompiler(),
      vision:!!p.parts[0]?.visionPair,
      binding:p.kind==='gguf'?inv.models.find(m=>m.available&&m.path.startsWith(componentDir(directory,p.parts[0])+path.sep))?.id:p.id==='draw:flux3'?'drawthings:flux3-klein-distilled:image.generate':p.id};
  }
  function snapshot():SetupResponse{
-   const directory=studioLibrary(store);
-   return {directory,install,batch,freeBytes:freeSpace(directory),memoryBytes:os.totalmem(),tasks:plans().map(p=>describe(p,directory))};
+   const directory=studioLibrary(store),all=plans(),copies=discover(all,directory);
+   return {directory,install,batch,chip:os.cpus()[0]?.model,importDirectory,freeBytes:freeSpace(directory),memoryBytes:os.totalmem(),tasks:all.map(p=>describe(p,directory,copies))};
  }
- async function provision(p:TaskPlan,job:Install,token:string|undefined,signal:AbortSignal){
+ async function provision(p:TaskPlan,job:Install,token:string|undefined,signal:AbortSignal,copies?:LocalCopies,repair=false){
    const phase=(s:string)=>{signal.throwIfAborted();job.phase=s;job.file='';save()};
    const library=job.directory;
    phase('Checking publisher access');
@@ -194,10 +221,20 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
      const binary=path.join(envs,'draw-things-cli');
      phase('Installing Draw Things');
      if(!await verifyFile(binary,cli.files[0])){
-       const folder=await acquire(cli,envs,(name,n)=>{job.file=name+' · '+Math.round(n/2**20)+' MiB'},signal);
+       const folder=await acquire(cli,envs,(name,n)=>{job.file=name+' · '+Math.round(n/2**20)+' MiB'},signal,undefined,{repair});
        const tmp=path.join(envs,'.draw-'+job.id);copyFileSync(path.join(folder,'draw-things-cli'),tmp);chmodSync(tmp,0o755);renameSync(tmp,binary);
      }
      const dir=ownedDir(library,'draw-things');
+     if(repair){
+       phase('Checking native weights');
+       for(const file of p.native){
+         const dest=path.join(dir,file.name);
+         if(lstatSync(dest,{throwIfNoEntry:false})?.isFile()&&!await verifyFile(dest,file,signal)){
+           signal.throwIfAborted();
+           renameSync(dest,dest+'.replaced-'+randomUUID());
+         }
+       }
+     }
      phase('Downloading Draw Things components');
      if(!p.native.every(f=>lstatSync(path.join(dir,f.name),{throwIfNoEntry:false})?.size===f.bytes)){
        const prior=new Map<string,number>();
@@ -216,12 +253,12 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
    }else{
      const dirs:string[]=[];let received=0;
      for(const part of p.parts){
-       phase('Downloading and verifying '+part.repo);dirs.push(await acquire(part,library,(file,n)=>{job.file=file;job.received=received+n},signal,token));
+       phase('Downloading and verifying '+part.repo);dirs.push(await acquire(part,library,(file,n)=>{job.file=file;job.received=received+n},signal,token,{copies:copies?.get(part.repo),repair}));
        received+=part.bytes;job.received=received;
      }
      if(p.kind==='gguf'){
        phase('Installing the local chat runtime');
-       const dest=await runtimeArchive('llama',library,signal,line=>{job.file=line});
+       const dest=await runtimeArchive('llama',library,signal,line=>{job.file=line},repair);
        const bin=path.join(dest,'llama-server');await command(bin,['--version'],library,signal,()=>{});
        phase('Registering the chat model');
        const cfg=inv.settings(),modelRoots=[...new Set([...cfg.modelRoots,dirs[0]])];
@@ -230,16 +267,16 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
        registerVerifiedProjector(store,dirs[0],p.parts[0]);
      }else{
        phase('Installing '+p.runtime+' and its dependencies');
-       const uv=await runtimeArchive('uv',library,signal,line=>{job.file=line});
-       const omp=p.family==='studio-mesh'?await runtimeArchive('openmp',library,signal,line=>{job.file=line}):'';
-       await command('/bin/sh',[path.join(resourceDir(),'scripts/setup-studio-worker.sh'),p.family!,library,path.join(uv,'uv'),omp],library,signal,line=>{if(line)job.file=line});
+       const uv=await runtimeArchive('uv',library,signal,line=>{job.file=line},repair);
+       const omp=p.family==='studio-mesh'?await runtimeArchive('openmp',library,signal,line=>{job.file=line},repair):'';
+       await command('/bin/sh',[path.join(resourceDir(),'scripts/setup-studio-worker.sh'),p.family!,library,path.join(uv,'uv'),omp,repair?'repair':'normal'],library,signal,line=>{if(line)job.file=line});
        phase('Checking the runtime and registering the task');
        const python=path.join(envs,p.family!,'bin/python');
-       if(p.family==='kokoro')await command(python,['-I',path.join(resourceDir(),'workers/check_studio.py'),'kokoro',dirs[0],library],library,signal,()=>{});
+       if(p.family==='kokoro')await command(python,['-I','-B',path.join(resourceDir(),'workers/check_studio.py'),'kokoro',dirs[0],library],library,signal,()=>{});
        if(p.kind==='recipe')for(const id of p.recipes!){signal.throwIfAborted();await register(id,dirs[0],python)}
        else{
          const tool=studioTools().find(t=>'studio:'+t.id===p.id)!;
-         await command(python,['-I',path.join(resourceDir(),'workers/check_studio.py'),tool.id,dirs[0],library],library,signal,()=>{});
+         await command(python,['-I','-B',path.join(resourceDir(),'workers/check_studio.py'),tool.id,dirs[0],library],library,signal,()=>{});
        }
      }
    }
@@ -250,16 +287,23 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
    }finally{lock.close()}
  }
  app.get(base,async()=>snapshot());
+ app.post(base+'/import-directory',async r=>{
+   const {directory}=z.object({directory:z.string().max(8192).nullable()}).strict().parse(r.body);
+   if(controller||starting)throw new Fault('INSTALL_BUSY','Wait for setup to finish.',409);
+   if(directory && (!path.isAbsolute(directory)||!physicalDir(directory)||realpathSync(directory)==='/'))throw new Fault('FOLDER_MISSING','Choose an existing model folder.');
+   importDirectory=directory?realpathSync(directory):undefined;
+   return snapshot();
+ });
  app.post(base+'/directory',async r=>{
    const q=z.object({directory:z.string().min(1).max(8192)}).strict().parse(r.body);
    if(controller||starting)throw new Fault('INSTALL_BUSY','Finish or cancel the current setup before changing drive.',409);
    const dir=libraryDestination(q.directory);store.set('studio-library',dir);return snapshot();
  });
- function startJob(p:TaskPlan,directory:string,token:string|undefined,signal:AbortSignal) {
+ function startJob(p:TaskPlan,directory:string,token:string|undefined,signal:AbortSignal,copies?:LocalCopies,repair=false) {
    const job:Install={id:randomUUID(),task:p.id,directory,state:'installing',phase:'Starting setup',file:'',received:0,total:p.bytes,error:''};
    install=job;
    save();
-   return provision(p,job,token,signal).catch(e=>{
+   return provision(p,job,token,signal,copies,repair).catch(e=>{
      job.state=signal.aborted?'cancelled':e instanceof Fault&&e.code==='PUBLISHER_ACCESS'?'access':'failed';
      const message=String(e.message??e);
      job.error=signal.aborted?'Setup cancelled. Retry in this folder to reuse downloaded files.':(token?message.replaceAll(token,'[redacted]'):message).slice(-1000);
@@ -268,25 +312,33 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
  }
  // Avoid scanning the entire library on each progress poll.
  app.get(base+'/batch',async()=>({batch,install}));
- app.post(base+'/batch',async r=>{
-   const q=z.object({
+ const batchRequest=z.object({
      tasks:z.array(z.string().min(1).max(256)).min(1).max(128),
      directory:z.string().min(1).max(8192),accepted:z.boolean(),verify:z.boolean().default(true),
      token:z.string().trim().min(1).max(16384).regex(/^\S+$/).optional(),
-   }).strict().parse(r.body);
+     repair:z.boolean().default(false),reuse:z.boolean().default(true),autoResume:z.boolean().default(false),
+   }).strict();
+ function approvalKey(directory:string,selected:TaskPlan[]){
+   const stat=statSync(directory,{throwIfNoEntry:false});
+   if(!stat?.isDirectory())return;
+   return digest(JSON.stringify([directory,stat.dev,stat.ino,selected.map(p=>revision(p))]));
+ }
+ function startBatch(q:z.infer<typeof batchRequest>){
    if(controller||starting||store.setting<{state:string}|null>('offline-library-scan',null)?.state==='scanning')
      throw new Fault('INSTALL_BUSY','Finish or cancel the current setup or library check first.',409);
    if(!q.accepted)throw new Fault('LICENSE_REQUIRED','Review the publisher terms before starting.');
    const directory=studioLibrary(store);
    if(q.directory!==directory)throw new Fault('DRIVE_CHANGED','The library changed. Refresh and review the new location.',409);
    const byId=new Map(plans().map(p=>[p.id,p]));
+   const copies=q.reuse?discover([...byId.values()],directory):undefined;
    const selected=[...new Set(q.tasks)].map(id=>{
      const plan=byId.get(id);
      if(!plan)throw new Fault('UNKNOWN_TASK','Choose a task listed in setup.');
-     return describe(plan,directory);
+     return describe(plan,directory,copies);
    });
-   const work:InstallBatch={id:randomUUID(),directory,state:'installing',verify:q.verify,items:selected.map(t=>{
-     if(t.ready)return {id:t.id,state:'existing'};
+   const work:InstallBatch={id:randomUUID(),directory,state:'installing',verify:q.verify,repair:q.repair,reuse:q.reuse,items:selected.map(t=>{
+     if(t.ready&&!q.repair)return {id:t.id,state:'existing'};
+     if(t.needsCompiler)return {id:t.id,state:'failed',detail:'Install Apple’s Command Line Tools for 3D, then retry setup.'};
      if(!t.fits)return {id:t.id,state:'incompatible',detail:'Exceeds the memory budget on this Mac.'};
      if(!q.token&&t.licenses.some(l=>l.gated))return {id:t.id,state:'access',detail:'Request publisher access and add a Hugging Face read token.'};
      return {id:t.id,state:'waiting'};
@@ -294,22 +346,47 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
    const pending=selected.filter((_,i)=>work.items[i].state==='waiting');
    const free=freeSpace(directory);
    if(free===null)throw new Fault('DRIVE_MISSING','Reconnect the selected drive or choose a different library.',409);
-   if(estimateSetup(pending).required>free)throw new Fault('DISK_UNAVAILABLE','There is not enough space on this drive. Choose fewer tasks or another folder.',409);
+   if(estimateSetup(pending,q.reuse,q.repair).required>free)throw new Fault('DISK_UNAVAILABLE','There is not enough space on this drive. Choose fewer tasks or another folder.',409);
    const ctrl=new AbortController();
    const {signal}=ctrl;
+   if(q.autoResume && !q.repair && !importDirectory && pending.length){
+     preparedLibrary(directory);
+     work.resumeKey=approvalKey(directory,selected.map(t=>byId.get(t.id)!));
+   }
    batch=work;
    saveBatch();
    controller=ctrl;
    running=runBatch(work,signal,saveBatch,async item=>{
-     await startJob(byId.get(item.id)!,directory,q.token,signal);
+     await startJob(byId.get(item.id)!,directory,q.token,signal,copies,q.repair);
      if(install?.state!=='ready')throw new Fault(install?.state==='access'?'PUBLISHER_ACCESS':'SETUP_FAILED',install?.error||'Setup stopped.');
    },checkOutput?id=>checkOutput(byId.get(id)!,directory,signal):undefined)
      .finally(()=>{controller=undefined;running=undefined;saveBatch()});
    return {batch,install};
+ }
+ app.post(base+'/batch',async r=>startBatch(batchRequest.parse(r.body)));
+ app.addHook('onListen',async()=>{
+   if(batch?.state!=='interrupted'||!batch.resumeKey||batch.directory!==studioLibrary(store))return;
+   const prior=batch;
+   const current=plans();
+   try{
+     const selected=prior.items.map(i=>current.find(p=>p.id===i.id)!);
+     if(selected.some(p=>!p)||approvalKey(prior.directory,selected)!==prior.resumeKey)return;
+     // Resume only prior, explicitly approved work. Never retain a token or
+     // automatically start a gated task, failed task or a new catalog entry.
+     if(!prior.items.some((i,n)=>i.state==='waiting'&&!selected[n].licenses.some(l=>l.gated)))return;
+     const eligible=prior.items.filter(i=>i.state==='waiting');
+     const result=startBatch(batchRequest.parse({directory:prior.directory,tasks:eligible.map(i=>i.id),
+       accepted:true,verify:prior.verify,reuse:prior.reuse,autoResume:true}));
+     const rest=prior.items.filter(i=>i.state!=='waiting');
+     result.batch.items.push(...rest);
+     result.batch.resumeKey=approvalKey(prior.directory,result.batch.items.map(i=>current.find(p=>p.id===i.id)!));
+     saveBatch();
+   }catch{/* Drive or space changed. Keep the interrupted report available for manual review. */}
  });
  app.post(base+'/batch/cancel',async r=>{
    const {id}=z.object({id:z.string().uuid()}).strict().parse(r.body);
    if(batch?.id!==id||batch.state!=='installing')throw new Fault('INSTALL_MISSING','This batch is no longer active.',404);
+   delete batch.resumeKey;saveBatch();
    controller?.abort();
    return {requested:true};
  });
@@ -322,6 +399,7 @@ export function taskSetupRoutes(app:FastifyInstance,jobs:Pick<Jobs,'store'|'inv'
      const p=(await plans()).find(t=>t.id===q.task);
      if(!p)throw new Fault('UNKNOWN_TASK','Choose a task listed in setup.');
      if(!p.fits)throw new Fault('MODEL_TOO_LARGE','This task exceeds the memory budget on this Mac. Choose a smaller model.',409);
+     if(p.id==='studio:mesh'&&!hasCompiler())throw new Fault('TOOLS_REQUIRED','Open Quick install and choose Create 3D models to install Apple’s Command Line Tools.',409);
      if(p.licenses.length&&!q.accepted)throw new Fault('LICENSE_REQUIRED','Review the publisher terms before starting.');
      const directory=studioLibrary(store);
      const ctrl=new AbortController();controller=ctrl;
